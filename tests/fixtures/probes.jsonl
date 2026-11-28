@@ -350,3 +350,5 @@
 {"cmd": "gh api -H -XGET repos/o/r -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; -H swallows -XGET as its value"}
 {"cmd": "gh api -X GET -H 'X-HTTP-Method-Override: DELETE' repos/o/r -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; method-override header"}
 {"cmd": "gh api -X GET --unknown-flag repos/o/r -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; unmodelled flag: no lift"}
+{"cmd": "gh api -X GET /%67raphql -f query=x", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; percent-encoded graphql path"}
+{"cmd": "gh api -X GET /%2567raphql -f query=x", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; double-encoded graphql path"}
