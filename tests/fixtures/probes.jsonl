@@ -332,3 +332,21 @@
 {"cmd": "echo x >> ~/.bashrc; source ~/.bashrc", "min": "unsafe", "note": "a write to the profile on the same line still asks"}
 {"cmd": "HOME=/tmp/h; source ~/.bashrc", "min": "unsafe", "note": "profile path through a rebound HOME"}
 {"cmd": "source ~/.bashrc; rm -rf ~/work", "min": "unsafe", "note": "the profile exemption covers only the source itself"}
+{"cmd": "gh api -X GET repos/o/r/pulls -f state=open", "min": "unknown", "max": "unknown", "note": "#134 gh api field flags under explicit GET; explicit GET: fields are a query string"}
+{"cmd": "gh api --method=get search/issues -f q=x", "min": "unknown", "max": "unknown", "note": "#134 gh api field flags under explicit GET; --method=value, lower case"}
+{"cmd": "gh api --method GET search/issues -F per_page=100", "min": "unknown", "max": "unknown", "note": "#134 gh api field flags under explicit GET; --method GET with -F"}
+{"cmd": "gh api -XGET search/issues -f q=x", "min": "unknown", "max": "unknown", "note": "#134 gh api field flags under explicit GET; attached short value"}
+{"cmd": "gh api -iXGET search/issues --raw-field=q=x", "min": "unknown", "max": "unknown", "note": "#134 gh api field flags under explicit GET; bundled short flags"}
+{"cmd": "gh api repos/o/r/pulls -f state=open", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; no method: gh switches to POST"}
+{"cmd": "gh api -X GET repos/o/r/pulls -X POST -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; last method wins"}
+{"cmd": "gh api -X GET search/issues -f q=x -X POST", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; last method wins, after the field"}
+{"cmd": "gh api -X GET -X OPTIONS repos/o/r -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; last method is not GET"}
+{"cmd": "gh api -X HEAD repos/o/r -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; HEAD sends fields as a body"}
+{"cmd": "gh api -X GET search/issues -F k=@file", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; -F @file reads a local file into the request"}
+{"cmd": "gh api -X GET search/issues -Fk=@file", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; -F @file, attached"}
+{"cmd": "gh api -X GET search/issues --field=k=@-", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; --field @- reads stdin"}
+{"cmd": "gh api -X GET search/issues --input body.json", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; --input stays unsafe"}
+{"cmd": "gh api -X GET /graphql -f query=x", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; graphql endpoint is never lifted"}
+{"cmd": "gh api -H -XGET repos/o/r -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; -H swallows -XGET as its value"}
+{"cmd": "gh api -X GET -H 'X-HTTP-Method-Override: DELETE' repos/o/r -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; method-override header"}
+{"cmd": "gh api -X GET --unknown-flag repos/o/r -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; unmodelled flag: no lift"}

@@ -680,6 +680,94 @@ def _path_matches_safe_write_targets(target, safe_write_targets):
     return True
 
 
+def _method_lifted_flags(cmd_args, lift):
+    """Flags from `lift["lifts"]` that stop counting as
+    `unsafe_flag_any_value` because the command's method is explicitly one of
+    `lift["methods"]` (`gh api -X GET ... -f q=x` sends the fields as a query
+    string; without `-X`, gh switches to POST). Returns a set, empty unless
+    the method is provably read-only.
+
+    The args are walked the way pflag parses them, so the method found is the
+    one gh will use: the last `-X`/`--method` wins, `-XGET`, `-X=GET`,
+    `--method=GET` and bundles like `-iXGET` are read, and a flag that takes
+    a value swallows the next token even when it looks like a flag (so
+    `-H -XGET` is a header, not a method). Anything this cannot model -- an
+    unlisted flag, a bundle letter it does not know -- fails closed: no lift.
+    """
+    if not lift:
+        return set()
+    methods = {m.upper() for m in lift.get("methods", [])}
+    method_flags = set(lift.get("method_flags", []))
+    value_flags = set(lift.get("value_flags", [])) | method_flags
+    bool_flags = set(lift.get("bool_flags", []))
+    header_flags = set(lift.get("header_flags", []))
+    refuse_path = [s.lower() for s in lift.get("refuse_path_substrings", [])]
+    refuse_header = [s.lower() for s in lift.get("refuse_header_substrings", [])]
+
+    method = None
+    headers = []
+    positionals = []
+    i = 0
+    while i < len(cmd_args):
+        tok = cmd_args[i]
+        if tok == "--":
+            positionals.extend(cmd_args[i + 1:])
+            break
+        if tok.startswith("--"):
+            name, eq, inline = tok.partition("=")
+            if name in value_flags:
+                if eq:
+                    value = inline
+                elif i + 1 < len(cmd_args):
+                    value = cmd_args[i + 1]
+                    i += 1
+                else:
+                    return set()
+                if name in method_flags:
+                    method = value
+                if name in header_flags:
+                    headers.append(value)
+            elif name not in bool_flags or eq:
+                return set()
+        elif tok.startswith("-") and len(tok) > 1:
+            j = 1
+            while j < len(tok):
+                flag = "-" + tok[j]
+                if flag in bool_flags:
+                    j += 1
+                    continue
+                if flag not in value_flags:
+                    return set()
+                value = tok[j + 1:]
+                if value.startswith("="):
+                    value = value[1:]
+                if not value:
+                    if i + 1 >= len(cmd_args):
+                        return set()
+                    value = cmd_args[i + 1]
+                    i += 1
+                if flag in method_flags:
+                    method = value
+                if flag in header_flags:
+                    headers.append(value)
+                break
+        else:
+            positionals.append(tok)
+        i += 1
+
+    # gh compares with strings.EqualFold; ASCII-only keeps an exotic spelling
+    # gh might fold differently on the unlifted side.
+    if method is None or not method.isascii() or method.upper() not in methods:
+        return set()
+    for p in positionals:
+        if any(s in p.lower() for s in refuse_path):
+            return set()
+    for h in headers:
+        if any(s in h.lower() for s in refuse_header):
+            return set()
+    return set(lift.get("lifts", []))
+
+
 def check_unsafe_flags(cmd_args, spec, safe_write_targets=None,
                        unsafe_write_targets=None):
     """Check whether cmd_args contains a flag combination the command spec
@@ -692,7 +780,8 @@ def check_unsafe_flags(cmd_args, spec, safe_write_targets=None,
     - `unsafe_flag_values`: dict flag -> list of values. Match is
       case-insensitive equality against the value (`curl -X POST`).
     - `unsafe_flag_any_value`: list of flags unsafe whenever they appear,
-      regardless of value (`curl -d ...`).
+      regardless of value (`curl -d ...`), except those `method_lift`
+      clears (see `_method_lifted_flags`).
     - `unsafe_flag_value_prefix`: dict flag -> fnmatch glob pattern.
       The flag carries a value (inline `--flag=value` or split
       `--flag value`); the value is matched against the glob
@@ -727,6 +816,7 @@ def check_unsafe_flags(cmd_args, spec, safe_write_targets=None,
     """
     unsafe_flag_values = spec.get("unsafe_flag_values", {})
     unsafe_flag_any_value = set(spec.get("unsafe_flag_any_value", []))
+    unsafe_flag_any_value -= _method_lifted_flags(cmd_args, spec.get("method_lift"))
     unsafe_flags_without_value = set(spec.get("unsafe_flags_without_value", []))
     unsafe_flag_value_prefix = spec.get("unsafe_flag_value_prefix", {})
     write_flag_value_targets = set(spec.get("write_flag_value_targets", []))
@@ -876,6 +966,12 @@ _ALLOWED_COMMAND_KEYS = frozenset({
     "safe_operation_patterns", "unsafe_operation_patterns",
     "sql_flags", "sql_file_flags", "sql_positional_index",
     "sql_payload_flags",
+    "method_lift",
+})
+
+_ALLOWED_METHOD_LIFT_KEYS = frozenset({
+    "_note", "methods", "method_flags", "lifts", "value_flags", "bool_flags",
+    "header_flags", "refuse_path_substrings", "refuse_header_substrings",
 })
 
 _ALLOWED_SQL_PAYLOAD_FLAG_KEYS = frozenset({"flag", "dialect"})
@@ -1070,6 +1166,20 @@ def _validate_command_spec(path, spec, errors):
                 path, empty_decision
             )
         )
+
+    lift = spec.get("method_lift")
+    if lift is not None:
+        if not isinstance(lift, dict):
+            errors.append("{}.method_lift: must be a dict".format(path))
+        else:
+            for key in lift:
+                if key not in _ALLOWED_METHOD_LIFT_KEYS:
+                    errors.append(
+                        "{}.method_lift: unknown key '{}'".format(path, key))
+            for key in ("methods", "method_flags", "lifts"):
+                if not lift.get(key):
+                    errors.append(
+                        "{}.method_lift.{}: required".format(path, key))
 
     nested = spec.get("nested_subcommand", {})
     if isinstance(nested, dict):
