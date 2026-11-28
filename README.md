@@ -604,7 +604,7 @@ The seven categories, and what they cover:
 | --- | --- |
 | irreversible-fs | `rm`, `shred`, `rmdir`, `git rm`, `git clean`, `find -delete` |
 | history-rewrite | `git reset --hard` only — the reflog recovers everything else |
-| credential-shape | `gh api -f/-F/--field/--input`, `curl -d/--data*/-F/-T`, `curl -X POST` |
+| credential-shape | `gh api -f/-F/--field` (unless the method is explicitly `GET`), `gh api -F k=@file`, `gh api --input`, `curl -d/--data*/-F/-T`, `curl -X POST` |
 | infra-destroy | `terraform apply`, `terraform destroy`, `kubectl delete`, `aws iam` (non-read) |
 | opaque-execution | `eval`, `sudo`, `find -exec`, inline Python that parses destructively or does not parse |
 | process-kill | `kill`, `pkill`, `gh run cancel` |
@@ -627,7 +627,8 @@ Example decisions:
 | `git push origin master` | **deny**, when the branch probe resolves |
 | `git push origin master` in a repo listed in `default_branch_allow_repos` | ask |
 | `gh api repos/o/r/pulls` | silent (a GET) |
-| `gh api -X PUT .../merge -f m=squash` / `gh api -f title=x` | ask |
+| `gh api -X GET search/issues -f q=x` | silent (fields go in the query string) |
+| `gh api -X PUT .../merge -f m=squash` / `gh api -f title=x` / `gh api -X GET ... -F k=@file` | ask |
 | `gh release create v1` / `gh repo fork o/r` / `gh run cancel 1` | ask |
 | `gh pr merge` / `gh pr view` / `gh issue create` | silent (delegated) |
 | `curl https://example.com` | silent (a GET) |

@@ -324,9 +324,64 @@
             "--raw-field"
           ],
           "unsafe_flag_value_prefix": {
-            "--input": "*"
+            "--input": "*",
+            "-F": "*=@*",
+            "--field": "*=@*"
           },
-          "_note": "Two categories at once: credential-shape (a -f/-F/--field body is where a token gets typed onto a command line) and irrevocable-remote (an arbitrary authenticated mutation against a remote has no local undo, whichever verb spells it). Bare 'gh api PATH' is a GET and is delegated."
+          "method_lift": {
+            "methods": [
+              "GET"
+            ],
+            "method_flags": [
+              "-X",
+              "--method"
+            ],
+            "lifts": [
+              "-F",
+              "--field",
+              "-f",
+              "--raw-field"
+            ],
+            "value_flags": [
+              "-F",
+              "--field",
+              "-f",
+              "--raw-field",
+              "-H",
+              "--header",
+              "-p",
+              "--preview",
+              "-t",
+              "--template",
+              "-q",
+              "--jq",
+              "--hostname",
+              "--input",
+              "--cache"
+            ],
+            "bool_flags": [
+              "-i",
+              "--include",
+              "--slurp",
+              "--paginate",
+              "--silent",
+              "--verbose",
+              "--allow-escape-sequences"
+            ],
+            "header_flags": [
+              "-H",
+              "--header"
+            ],
+            "refuse_path_substrings": [
+              "graphql",
+              "%"
+            ],
+            "refuse_header_substrings": [
+              "override"
+            ],
+            "_note": "Issue #134. With the method explicitly GET (any case: gh uses EqualFold), gh sends -f/-F fields as a query string, so they stop being a request body. Without an explicit method gh switches to POST as soon as a field is present, so the lift needs -X/--method; the last one wins, as in pflag. HEAD is not lifted: gh puts fields in a body for every method but GET. A path containing 'graphql' is never lifted (gh routes '/graphql' and absolute URLs to the GraphQL endpoint too, where a query can be a mutation), nor a path with any '%', since gh sends the path verbatim and the server decodes '/%67raphql' to '/graphql'; nor a header naming a method override. No lift either when any argument is not a literal (a variable, substitution, escape, glob or brace list can expand to -X POST, graphql or k=@file); that guard is in the engine. The flag lists mirror gh api's own; an unlisted flag means the parse cannot be trusted, so no lift. -F k=@file and --input stay unsafe whatever the method: they read a local file (or stdin) and send it to the remote."
+          },
+          "_note": "Two categories at once: credential-shape and irrevocable-remote (an arbitrary authenticated mutation against a remote has no local undo, whichever verb spells it). Bare 'gh api PATH' is a GET and is delegated, and so are -f/-F fields under an explicit GET (see method_lift). Credential-shape no longer covers those fields: a GET field is the same query string the delegated 'gh api PATH?k=v' already carries, and a token typed onto any command line is caught by the secret advisory (#85), whatever the verdict."
         },
         "release": {
           "unsafe_subcommands": [
