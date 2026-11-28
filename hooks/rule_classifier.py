@@ -696,6 +696,13 @@ def _method_lifted_flags(cmd_args, lift):
     """
     if not lift:
         return set()
+    # The lift reads values the shell has not produced yet. A token that can
+    # still change at run time -- a variable, a substitution, an ANSI-C or
+    # backslash escape, a glob, a brace list -- can expand to `-X POST`, to
+    # `graphql`, or to `k=@file`, so no lift unless every argument is literal.
+    for tok in cmd_args:
+        if SUBSTITUTION_PLACEHOLDER in tok or any(c in tok for c in "$`\\*?[{"):
+            return set()
     methods = {m.upper() for m in lift.get("methods", [])}
     method_flags = set(lift.get("method_flags", []))
     value_flags = set(lift.get("value_flags", [])) | method_flags

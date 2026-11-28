@@ -352,3 +352,11 @@
 {"cmd": "gh api -X GET --unknown-flag repos/o/r -f x=y", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; unmodelled flag: no lift"}
 {"cmd": "gh api -X GET /%67raphql -f query=x", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; percent-encoded graphql path"}
 {"cmd": "gh api -X GET /%2567raphql -f query=x", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; double-encoded graphql path"}
+{"cmd": "gh api -X GET \"$(printf graphql)\" -f query=x", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; substitution in the path"}
+{"cmd": "gh api -X GET \"$P\" -f query=x", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; variable in the path"}
+{"cmd": "gh api -X GET repos/o/r -F $'k=\\x40/etc/hosts'", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; ANSI-C escape spelling k=@file"}
+{"cmd": "gh api -X GET repos/o/r -F \"$F\"", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; variable as a typed field"}
+{"cmd": "gh api -X GET repos/o/r -f x=y $EXTRA", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; unquoted variable can expand to -X POST"}
+{"cmd": "gh api -X GET repos/o/r -f x=y {-XPOST,}", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; brace list expands to -XPOST"}
+{"cmd": "gh api -X GET repos/o/r -f x=y -X*", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; glob can match a file named -XPOST"}
+{"cmd": "gh api -X GET repos/o/r -f x=y `echo -XPOST`", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; backtick substitution"}
