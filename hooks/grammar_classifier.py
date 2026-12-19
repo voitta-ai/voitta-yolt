@@ -241,14 +241,19 @@ class GrammarClassifier:
                 "brace the redirected command, closing the brace on the "
                 "line after the heredoc ends: `{ CMD <<EOF`, the body, "
                 "`EOF`, `}`")
-        elif last_text != last_full or redir_texts != redir_full:
-            # Quoted only when it is the source text byte for byte. A
+        elif last.type != "command" or last_text != last_full \
+                or redir_texts != redir_full:
+            # Quoted only for a plain command, and only when it is the
+            # source text byte for byte. A `!` in front (`! CMD`) negates
+            # the whole pipeline and must stay outside the group; the
+            # advice gives the subshell form for that case. A
             # multi-line or clipped piece cannot be quoted whole, a clipped
             # redirect would name a different file, and stripping an escaped
             # trailing space (`hi\ `) would change the word.
             advice = (
-                "brace the redirected command with its redirect: "
-                "`{ CMD > FILE; }`")
+                "group the redirected command with its redirect, "
+                "`{ CMD > FILE; }`, or `! ( CMD > FILE )` when a `!` "
+                "leads it")
         else:
             advice = "brace the redirected command: `{{ {} {}; }}`".format(
                 last_text, " ".join(redir_texts))
