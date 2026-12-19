@@ -91,6 +91,9 @@ _VAR_BINDING_COMMANDS = {
 # `time read X`); their own options are skipped.
 _VAR_PREFIX_COMMANDS = {"builtin", "command", "time"}
 _PLAIN_WORD_RE = re.compile(r"^[A-Za-z0-9_%./:=+,@-]*$")
+# A redirect that names no file in the working directory: `2>&1`, `>&2`,
+# or any write to /dev/null.
+_FD_DUP_OR_NULL_RE = re.compile(r"^(?:\d*[<>]&\d+|[0-9&]*>>?\s*/dev/null)$")
 _MAX_VAR_VALUES = 16
 _MAX_VAR_DEPTH = 8
 _MKTEMP_SAFE_FLAGS = {"-d", "-q", "-u", "--directory", "--quiet", "--dry-run"}
@@ -222,7 +225,9 @@ class GrammarClassifier:
         last_text = clip(last_full)
         redirects = [c for c in node.children
                      if c.type in ("file_redirect", "heredoc_redirect")]
-        redir_text = clip(self._slice(redirects[0], src))
+        redir_full = [self._slice(c, src).strip() for c in redirects]
+        redir_texts = [clip(t) for t in redir_full]
+        redir_text = redir_texts[0]
         retval = (
             "redirect `{}` follows the `&&`/`||` list `{}` inside a pipeline: "
             "bash pipes `{}` alone, the parser the whole list, so yolt does "
@@ -238,9 +243,15 @@ class GrammarClassifier:
             argv = self._argv_from_command(head, src)
             if len(argv) == 2 and argv[0] == "cd" \
                     and _PLAIN_WORD_RE.match(argv[1]):
-                if last.type == "command" and last_text.startswith("git "):
+                # `git -C` moves git, not the shell: a redirect to a
+                # relative path would land in the caller's directory.
+                if last.type == "command" and last_text.startswith("git ") \
+                        and all(_FD_DUP_OR_NULL_RE.match(t)
+                                for t in redir_texts):
                     advice.append("use `git -C {} ...`".format(argv[1]))
-                advice.append("put `cd {}` on its own line".format(argv[1]))
+                # `|| exit 1` keeps the `&&`: nothing runs after a failed cd.
+                advice.append(
+                    "put `cd {} || exit 1` on its own line".format(argv[1]))
         if any(c.type == "heredoc_redirect" for c in redirects):
             # `{ CMD <<EOF; }` on one line is a parse error: the brace
             # closes after the heredoc's end line.
@@ -248,15 +259,15 @@ class GrammarClassifier:
                 "brace the redirected command, closing the brace on the "
                 "line after the heredoc ends: `{ CMD <<EOF`, the body, "
                 "`EOF`, `}`")
-        elif last_text != last_full:
-            # A multi-line or clipped command cannot be quoted whole.
+        elif last_text != last_full or redir_texts != redir_full:
+            # A multi-line or clipped command or redirect cannot be quoted
+            # whole, and a clipped one would name a different file.
             advice.append(
                 "brace the redirected command with its redirect: "
                 "`{ CMD > FILE; }`")
         else:
             advice.append("brace the redirected command: `{{ {} {}; }}`".format(
-                last_text,
-                " ".join(clip(self._slice(c, src)) for c in redirects)))
+                last_text, " ".join(redir_texts)))
         return "{}: {}.".format(retval, ", or ".join(advice))
 
     def suggest_allow_pattern(self, command):

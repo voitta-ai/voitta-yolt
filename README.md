@@ -1103,7 +1103,7 @@ be wrong, so YOLT does not produce one. A line holding that shape gets
 reliably:
 
     $ python3 hooks/grammar_classifier.py 'cd d && git log 2>&1 | head'
-    {"decision": "reject", "reason": "redirect `2>&1` follows the `&&`/`||` list `cd d && git log` inside a pipeline: ... Rewrite it: use `git -C d ...`, or put `cd d` on its own line, or brace the redirected command: `{ git log 2>&1; }`.", ...}
+    {"decision": "reject", "reason": "redirect `2>&1` follows the `&&`/`||` list `cd d && git log` inside a pipeline: ... Rewrite it: use `git -C d ...`, or put `cd d || exit 1` on its own line, or brace the redirected command: `{ git log 2>&1; }`.", ...}
 
 `reject` means "rewrite this", not "this mutates". It outranks `deny`. The
 hook answers it with `deny` in every permission mode, so the agent reads
