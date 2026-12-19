@@ -428,6 +428,16 @@ class GrammarClassifier:
         py_node = cmd_node if cmd_node is not None else list_tail
         if py_node is not None and heredoc_node is not None:
             argv = self._argv_from_command(py_node, src)
+            # `-c`, `-m` or a script names the program, so the heredoc is
+            # its input. In the list form the body is then left alone and
+            # the command is judged like any other; the plain form keeps
+            # judging both, as it always has.
+            names_program = len(argv) > 1 and (
+                argv[1] in ("-c", "-m")
+                or (argv[1] and not argv[1].startswith("-")
+                    and _PLAIN_WORD_RE.match(argv[1]) is not None))
+            if py_node is list_tail and names_program:
+                argv = None
             if argv and os.path.basename(argv[0]) in _PYTHON_INTERPRETERS:
                 body = self._heredoc_body(heredoc_node, src)
                 if body is not None:
