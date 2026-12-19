@@ -91,9 +91,6 @@ _VAR_BINDING_COMMANDS = {
 # `time read X`); their own options are skipped.
 _VAR_PREFIX_COMMANDS = {"builtin", "command", "time"}
 _PLAIN_WORD_RE = re.compile(r"^[A-Za-z0-9_%./:=+,@-]*$")
-# A redirect that names no file in the working directory: `2>&1`, `>&2`,
-# or any write to /dev/null.
-_FD_DUP_OR_NULL_RE = re.compile(r"^(?:\d*[<>]&\d+|[0-9&]*>>?\s*/dev/null)$")
 _MAX_VAR_VALUES = 16
 _MAX_VAR_DEPTH = 8
 _MKTEMP_SAFE_FLAGS = {"-d", "-q", "-u", "--directory", "--quiet", "--dry-run"}
@@ -234,41 +231,26 @@ class GrammarClassifier:
             "not judge this line. Rewrite it"
         ).format(redir_text, clip(self._slice(lst, src)), last_text)
 
-        advice = []
-        # `cd DIR && CMD ...`: the two forms that need no grouping. Not for
-        # `||`, where they would run CMD when the original would skip it.
-        head = lst.named_children[0]
-        if len(lst.named_children) == 2 and head.type == "command" \
-                and not any(c.type == "||" for c in lst.children):
-            argv = self._argv_from_command(head, src)
-            if len(argv) == 2 and argv[0] == "cd" \
-                    and _PLAIN_WORD_RE.match(argv[1]):
-                # `git -C` moves git, not the shell: a redirect to a
-                # relative path would land in the caller's directory.
-                if last.type == "command" and last_text.startswith("git ") \
-                        and all(_FD_DUP_OR_NULL_RE.match(t)
-                                for t in redir_texts):
-                    advice.append("use `git -C {} ...`".format(argv[1]))
-                # `|| exit 1` keeps the `&&`: nothing runs after a failed cd.
-                advice.append(
-                    "put `cd {} || exit 1` on its own line".format(argv[1]))
+        # Only the brace form is offered. It is the one rewrite that
+        # keeps the line's meaning: `git -C DIR` and a `cd` on its own line
+        # each change what runs, or where, in some case.
         if any(c.type == "heredoc_redirect" for c in redirects):
             # `{ CMD <<EOF; }` on one line is a parse error: the brace
             # closes after the heredoc's end line.
-            advice.append(
+            advice = (
                 "brace the redirected command, closing the brace on the "
                 "line after the heredoc ends: `{ CMD <<EOF`, the body, "
                 "`EOF`, `}`")
         elif last_text != last_full or redir_texts != redir_full:
             # A multi-line or clipped command or redirect cannot be quoted
             # whole, and a clipped one would name a different file.
-            advice.append(
+            advice = (
                 "brace the redirected command with its redirect: "
                 "`{ CMD > FILE; }`")
         else:
-            advice.append("brace the redirected command: `{{ {} {}; }}`".format(
-                last_text, " ".join(redir_texts)))
-        return "{}: {}.".format(retval, ", or ".join(advice))
+            advice = "brace the redirected command: `{{ {} {}; }}`".format(
+                last_text, " ".join(redir_texts))
+        return "{}: {}.".format(retval, advice)
 
     def suggest_allow_pattern(self, command):
         """Best-effort `Bash(...)` allow hint for a single primary command.
