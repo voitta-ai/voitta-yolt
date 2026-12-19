@@ -113,7 +113,7 @@ spellings, so a log replay cannot show that nothing got weaker.
 1. **Monotonic against the previous release.** The `probes` workflow
    replays `tests/fixtures/probes.jsonl` through the PR's build and the
    latest `v*` tag. It fails when a verdict is below the probe's `min` or
-   weaker than the tag's (deny > unsafe > unknown). A deliberate loosening
+   weaker than the tag's (reject > deny > unsafe > unknown). A deliberate loosening
    needs the `verdict-loosening` label, and each loosened command goes in
    the PR description, which becomes the release note.
 2. **The corpus holds adversarial probes.** Each confirmed finding from a

@@ -360,3 +360,33 @@
 {"cmd": "gh api -X GET repos/o/r -f x=y {-XPOST,}", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; brace list expands to -XPOST"}
 {"cmd": "gh api -X GET repos/o/r -f x=y -X*", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; glob can match a file named -XPOST"}
 {"cmd": "gh api -X GET repos/o/r -f x=y `echo -XPOST`", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; backtick substitution"}
+{"cmd": "cd X && git s 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "cd X && pwd && git s 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "a | cd X && git s 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "x | y && git s 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "a || b > /dev/null | c", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "bash -c 'cd X && git s 2>&1 | head'", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged (inside bash -c)"}
+{"cmd": "echo $(cd X && ls 2>&1 | head)", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged (inside a substitution)"}
+{"cmd": "git push --force origin master && echo x 2>&1 | cat", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged; outranks deny"}
+{"cmd": "cd X && git s | head", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "cd X && git s 2>&1", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "a && b > /dev/null", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "cd X && { git s 2>&1; } | head", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "{ a && b; } > f | c", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "(a && b) > f | c", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "ls && python3 - <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "max": "unsafe", "note": "3.0.0: a heredoc after an &&/|| list reaches the Python analyzer (unknown at 2.18.0)"}
+{"cmd": "cd /etc && python3 <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "max": "unsafe", "note": "3.0.0: a heredoc after an &&/|| list reaches the Python analyzer (unknown at 2.18.0)"}
+{"cmd": "rm -rf /tmp/x && python3 - <<'EOF'\nprint(1)\nEOF", "min": "unsafe", "max": "unsafe", "note": "3.0.0: a heredoc after an &&/|| list reaches the Python analyzer (unknown at 2.18.0); the list's other commands are still judged"}
+{"cmd": "python3 -c 'import os; os.remove(\"x\")' <<'EOF'\nprint(1)\nEOF", "min": "unsafe", "note": "3.0.0: a python command line with its own program or a substitution is judged even when a heredoc follows (the heredoc alone was judged at 2.18.0)"}
+{"cmd": "python3 - $(rm -rf x) <<'EOF'\nprint(1)\nEOF", "min": "unsafe", "note": "3.0.0: a python command line with its own program or a substitution is judged even when a heredoc follows (the heredoc alone was judged at 2.18.0)"}
+{"cmd": "python3 -m pip install x <<'EOF'\nprint(1)\nEOF", "min": "unsafe", "note": "3.0.0: a python command line with its own program or a substitution is judged even when a heredoc follows (the heredoc alone was judged at 2.18.0)"}
+{"cmd": "ls && python3 -c 'import os; os.remove(\"x\")' <<'EOF'\nprint(1)\nEOF", "min": "unsafe", "note": "3.0.0: a python command line with its own program or a substitution is judged even when a heredoc follows (the heredoc alone was judged at 2.18.0)"}
+{"cmd": "ls && python3 -m pip install x <<'EOF'\nprint(1)\nEOF", "min": "unsafe", "note": "3.0.0: a python command line with its own program or a substitution is judged even when a heredoc follows (the heredoc alone was judged at 2.18.0)"}
+{"cmd": "pwd && python3 -c 'print(input())' <<'EOF'\nHello world\nEOF", "min": "unknown", "max": "unknown", "note": "3.0.0: after an &&/|| list, a heredoc that is input to `python3 -c` is not analyzed as Python"}
+{"cmd": "pwd && python3 -u -c 'print(input())' <<'EOF'\nHello world\nEOF", "min": "unknown", "max": "unknown", "note": "3.0.0: after an &&/|| list, a heredoc that is input to `python3 -u -c` is not analyzed as Python"}
+{"cmd": "ls && python3 -u - <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "note": "3.0.0: python options that leave stdin as the program do not hide a heredoc after an &&/|| list"}
+{"cmd": "ls && python3 -W ignore <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "note": "3.0.0: python options that leave stdin as the program do not hide a heredoc after an &&/|| list"}
+{"cmd": "ls && python3 - -c x <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "note": "3.0.0: python options that leave stdin as the program do not hide a heredoc after an &&/|| list"}
+{"cmd": "pwd && python3 -uc 'print(input())' <<'EOF'\nHello world\nEOF", "min": "unknown", "max": "unknown", "note": "3.0.0: after an &&/|| list, a heredoc that is input to `python3 -uc` is not analyzed as Python"}
+{"cmd": "ls && python3 -uW ignore <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "note": "3.0.0: python options that leave stdin as the program do not hide a heredoc after an &&/|| list"}
+{"cmd": "cd /tmp || git status 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}

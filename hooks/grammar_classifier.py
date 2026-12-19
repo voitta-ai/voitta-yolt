@@ -33,6 +33,7 @@ from rule_classifier import (
     _path_matches_safe_write_targets,
     _path_matches_target_list,
     DECISION_SAFE, DECISION_UNSAFE, DECISION_UNKNOWN, DECISION_DENY,
+    DECISION_REJECT,
     CWD_UNRESOLVED,
     SUBSTITUTION_PLACEHOLDER,
     WRITE_CWDS,
@@ -145,6 +146,12 @@ class GrammarClassifier:
         if root.has_error:
             return (DECISION_UNSAFE, "tree-sitter parse error")
 
+        # A shape the grammar parses differently from bash is not judged:
+        # every verdict below would be read off the wrong tree.
+        misparsed = self._misparsed_redirect(root, src)
+        if misparsed is not None:
+            return (DECISION_REJECT, misparsed)
+
         cwds_token = None
         if _depth == 0:
             self._cwd = self.cwd
@@ -165,6 +172,84 @@ class GrammarClassifier:
         if not decisions:
             return (DECISION_SAFE, "no commands")
         return aggregate_decisions(decisions)
+
+    _REASON_SLICE_MAX = 80
+
+    def _misparsed_redirect(self, root, src):
+        """The rewrite advice for the first pipeline stage that is a
+        redirect the grammar hangs on a whole `&&`/`||` list, or None when
+        the line has none.
+
+        Bash binds a redirect to the one command it follows, so
+        `cd d && git log 2>&1 | head` runs as `cd d && (git log 2>&1 | head)`.
+        tree-sitter-bash instead yields
+
+            pipeline
+              redirected_statement
+                list               'cd d && git log'
+                file_redirect      '2>&1'
+              command              'head'
+
+        which makes `cd d` a pipeline stage and puts the redirect on both
+        commands. Nothing here re-derives what bash would do: the shape is
+        the reason, and the advice is built from source text alone.
+
+        Without the pipe (`cd d && git log 2>&1`) the redirect still hangs
+        on the list, but the list is not a stage of anything and
+        `_walk_redirected` reads it as bash does, so that shape is judged."""
+        stack = [root]
+        node = None
+        while stack:
+            n = stack.pop()
+            if n.type == "redirected_statement" \
+                    and n.parent is not None and n.parent.type == "pipeline" \
+                    and self._first_child(n, "list") is not None:
+                node = n
+                break
+            stack.extend(reversed(n.children))
+        if node is None:
+            return None
+
+        def clip(text):
+            text = text.split("\n", 1)[0].strip()
+            if len(text) > self._REASON_SLICE_MAX:
+                text = text[:self._REASON_SLICE_MAX] + "..."
+            return text
+
+        lst = self._first_child(node, "list")
+        last = lst.named_children[-1]
+        last_text = clip(self._slice(last, src))
+        redirects = [c for c in node.children
+                     if c.type in ("file_redirect", "heredoc_redirect")]
+        redir_text = clip(self._slice(redirects[0], src))
+        retval = (
+            "redirect `{}` follows the `&&`/`||` list `{}` inside a pipeline: "
+            "bash pipes `{}` alone, the parser the whole list, so yolt does "
+            "not judge this line. Rewrite it"
+        ).format(redir_text, clip(self._slice(lst, src)), last_text)
+
+        # Only grouping is offered. It is the one rewrite that keeps the
+        # line's meaning: `git -C DIR` and a `cd` on its own line each
+        # change what runs, or where, in some case.
+        if any(c.type == "heredoc_redirect" for c in redirects):
+            # `{ CMD <<EOF; }` on one line is a parse error: the brace
+            # closes after the heredoc's end line.
+            advice = (
+                "brace the redirected command, closing the brace on the "
+                "line after the heredoc ends: `{ CMD <<EOF`, the body, "
+                "`EOF`, `}`")
+        else:
+            # A fixed template, never a copy of the line: a quoted rewrite
+            # differs from the original in some case (an escaped trailing
+            # space, a leading `!`, `time`, `|&`), and a template has
+            # nothing in it that can.
+            advice = (
+                "group the redirected command with its redirect and "
+                "keep every operator as written, as in "
+                "`A && { CMD 2>&1; } | NEXT` (or `A || { CMD 2>&1; } | "
+                "NEXT`), with `! ( CMD 2>&1 )` as the group when a `!` "
+                "leads CMD")
+        return "{}: {}.".format(retval, advice)
 
     def suggest_allow_pattern(self, command):
         """Best-effort `Bash(...)` allow hint for a single primary command.
@@ -318,24 +403,85 @@ class GrammarClassifier:
 
         cmd_node = self._first_child(node, "command")
         heredoc_node = self._first_child(node, "heredoc_redirect")
+        # The grammar hangs a heredoc that follows an `&&`/`||` list on the
+        # whole list (`cd d && python3 - <<EOF`); bash feeds it to the last
+        # command. Without this the Python body was never analyzed. A shell
+        # in that position is left alone: it stays "reads its script from
+        # stdin", which asks.
+        list_node = self._first_child(node, "list")
+        list_tail = None
+        if cmd_node is None and list_node is not None \
+                and list_node.named_children[-1].type == "command":
+            list_tail = list_node.named_children[-1]
         if cmd_node is not None and heredoc_node is not None:
             argv = self._argv_from_command(cmd_node, src)
             if argv and os.path.basename(argv[0]) in _BASH_INTERPRETERS:
                 script = self._heredoc_script(heredoc_node, src)
                 if script is not None:
                     self._stdin_scripts[cmd_node.start_byte] = script
+        py_node = cmd_node if cmd_node is not None else list_tail
+        if py_node is not None and heredoc_node is not None:
+            argv = self._argv_from_command(py_node, src)
+            # `-c`, `-m` or a script names the program, so the heredoc is
+            # its input. In the list form the body is then left alone and
+            # the command is judged like any other; the plain form keeps
+            # judging both, as it always has.
+            if py_node is list_tail and self._python_names_program(argv):
+                argv = None
             if argv and os.path.basename(argv[0]) in _PYTHON_INTERPRETERS:
                 body = self._heredoc_body(heredoc_node, src)
                 if body is not None:
                     decisions.append(self._classify_python(
                         body, "{} <<heredoc".format(argv[0]),
                     ))
-                    return  # Don't double-classify the bare `python3` argv.
+                    # Only a bare `python3` or `python3 -` reads its program
+                    # from the heredoc. With anything else on the command
+                    # line (`-c`, `-m`, a script, a substitution) the
+                    # heredoc may be data, and the command is judged too.
+                    stdin_source = argv[1:] in ([], ["-"])
+                    if py_node is list_tail:
+                        # The commands in front of it in the list still run.
+                        for c in list_node.children:
+                            if c != list_tail or not stdin_source:
+                                self._walk(c, src, decisions, _depth)
+                        return
+                    if stdin_source:
+                        return  # Don't double-classify the bare argv.
 
         for c in node.children:
             if c.type in ("file_redirect", "heredoc_redirect"):
                 continue
             self._walk(c, src, decisions, _depth)
+
+    @staticmethod
+    def _python_names_program(argv):
+        """Whether a Python command line names its own program (`-c`, `-m`
+        or a script path), so that stdin is input and not source. False on
+        any doubt: a bare `-`, no program at all, or a word that is not
+        plain text."""
+        i = 1
+        while i < len(argv):
+            a = argv[i]
+            if a in ("-c", "-m"):
+                return True
+            if a in ("-W", "-X", "--check-hash-based-pycs"):
+                i += 2
+                continue
+            if not a or a == "-" or _PLAIN_WORD_RE.match(a) is None:
+                return False
+            if not a.startswith("-"):
+                return True
+            if not a.startswith("--"):
+                # A cluster: `-uc` is `-u -c`, and `-W`/`-X` take the rest
+                # of the token, or the next argument, as their value.
+                for j, ch in enumerate(a[1:], 1):
+                    if ch in "cm":
+                        return True
+                    if ch in "WX":
+                        i += j == len(a) - 1
+                        break
+            i += 1
+        return False
 
     # --- Command classification ---
 

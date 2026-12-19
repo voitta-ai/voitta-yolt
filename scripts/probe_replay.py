@@ -3,7 +3,7 @@
 verdict is below its floor, or weaker than the base build's verdict.
 
 Each line of the corpus is {"cmd", "min", "note"}. `min` is the weakest
-verdict the command may get, ordered deny > unsafe > unknown. An optional
+verdict the command may get, ordered reject > deny > unsafe > unknown. An optional
 `max` is the strongest it may get: it keeps a rule that classifies a
 benign shape from silently turning into one that asks for everything. The CLI never
 prints `safe`, so a `safe` verdict is a failure too.
@@ -33,7 +33,7 @@ import subprocess
 import sys
 import tempfile
 
-RANK = {"unknown": 1, "unsafe": 2, "deny": 3}
+RANK = {"unknown": 1, "unsafe": 2, "deny": 3, "reject": 4}
 
 
 def short(cmd, width=160):
