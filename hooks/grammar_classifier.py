@@ -244,9 +244,11 @@ class GrammarClassifier:
             # space, a leading `!`, `time`, `|&`), and a template has
             # nothing in it that can.
             advice = (
-                "group the redirected command with its redirect, as in "
-                "`A && { CMD 2>&1; } | NEXT`, or `A && ! ( CMD 2>&1 ) | "
-                "NEXT` when a `!` leads CMD")
+                "group the redirected command with its redirect and "
+                "keep every operator as written, as in "
+                "`A && { CMD 2>&1; } | NEXT` (or `A || { CMD 2>&1; } | "
+                "NEXT`), with `! ( CMD 2>&1 )` as the group when a `!` "
+                "leads CMD")
         return "{}: {}.".format(retval, advice)
 
     def suggest_allow_pattern(self, command):

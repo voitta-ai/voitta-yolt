@@ -1105,7 +1105,7 @@ form that parses reliably and keeps the line's meaning; here that is
 rewrite:
 
     $ python3 hooks/grammar_classifier.py 'cd d && git log 2>&1 | head'
-    {"decision": "reject", "reason": "redirect `2>&1` follows the `&&`/`||` list `cd d && git log` inside a pipeline: ... Rewrite it: group the redirected command with its redirect, as in `A && { CMD 2>&1; } | NEXT`, or `A && ! ( CMD 2>&1 ) | NEXT` when a `!` leads CMD.", ...}
+    {"decision": "reject", "reason": "redirect `2>&1` follows the `&&`/`||` list `cd d && git log` inside a pipeline: ... Rewrite it: group the redirected command with its redirect and keep every operator as written, as in `A && { CMD 2>&1; } | NEXT` (or `A || { CMD 2>&1; } | NEXT`), with `! ( CMD 2>&1 )` as the group when a `!` leads CMD.", ...}
 
 `reject` means "rewrite this", not "this mutates". It outranks `deny`. The
 hook answers it with `deny` in every permission mode, so the agent reads
