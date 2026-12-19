@@ -747,13 +747,14 @@ class SafetyAnalyzer(ast.NodeVisitor):
                 return retval
         if self._git_global_options_execute(tokens):
             return retval
-        from rule_classifier import DECISION_DENY, DECISION_UNSAFE
+        from rule_classifier import (
+            DECISION_DENY, DECISION_REJECT, DECISION_UNSAFE)
         try:
             decision, reason = self.argv_classify(tokens)
         except Exception:
             # A classifier that cannot answer must not grant. Issue #162.
             return retval
-        if decision in (DECISION_UNSAFE, DECISION_DENY):
+        if decision in (DECISION_UNSAFE, DECISION_DENY, DECISION_REJECT):
             return retval
         self.delegated.append({
             "call": call_name,
@@ -1632,6 +1633,7 @@ def run_hook():
         from rule_classifier import (
             DECISION_UNSAFE,
             DECISION_DENY,
+            DECISION_REJECT,
             ShellRulesValidationError,
             load_shell_rules,
         )
@@ -1670,6 +1672,16 @@ def run_hook():
     # and still be carrying a credential into argv. Advisory only — it
     # rides along with whatever decision was reached. Issue #85.
     advisory = format_secret_advisory(command)
+
+    if decision == DECISION_REJECT:
+        # The line has a shape the grammar misparses, so there is no
+        # verdict to ask an operator about. Denied in every mode, with the
+        # form to rewrite it into, which the agent can act on by itself.
+        response = make_hook_response(
+            "deny", "YOLT does not judge this shape: {}".format(reason)
+        )
+        print(json.dumps(attach_secret_advisory(response, advisory)))
+        sys.exit(0)
 
     if decision == DECISION_DENY:
         # The git policy layer refused this outright. Unlike `unsafe` this

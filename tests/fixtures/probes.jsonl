@@ -360,3 +360,20 @@
 {"cmd": "gh api -X GET repos/o/r -f x=y {-XPOST,}", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; brace list expands to -XPOST"}
 {"cmd": "gh api -X GET repos/o/r -f x=y -X*", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; glob can match a file named -XPOST"}
 {"cmd": "gh api -X GET repos/o/r -f x=y `echo -XPOST`", "min": "unsafe", "note": "#134 gh api field flags under explicit GET; backtick substitution"}
+{"cmd": "cd X && git s 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "cd X && pwd && git s 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "a | cd X && git s 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "x | y && git s 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "a || b > /dev/null | c", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "bash -c 'cd X && git s 2>&1 | head'", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged (inside bash -c)"}
+{"cmd": "echo $(cd X && ls 2>&1 | head)", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged (inside a substitution)"}
+{"cmd": "git push --force origin master && echo x 2>&1 | cat", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged; outranks deny"}
+{"cmd": "cd X && git s | head", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "cd X && git s 2>&1", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "a && b > /dev/null", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "cd X && { git s 2>&1; } | head", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "{ a && b; } > f | c", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "(a && b) > f | c", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
+{"cmd": "ls && python3 - <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "max": "unsafe", "note": "3.0.0: a heredoc after an &&/|| list reaches the Python analyzer (unknown at 2.18.0)"}
+{"cmd": "cd /etc && python3 <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "max": "unsafe", "note": "3.0.0: a heredoc after an &&/|| list reaches the Python analyzer (unknown at 2.18.0)"}
+{"cmd": "rm -rf /tmp/x && python3 - <<'EOF'\nprint(1)\nEOF", "min": "unsafe", "max": "unsafe", "note": "3.0.0: a heredoc after an &&/|| list reaches the Python analyzer (unknown at 2.18.0); the list's other commands are still judged"}

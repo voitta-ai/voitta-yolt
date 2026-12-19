@@ -1087,9 +1087,30 @@ Classify a Bash command directly — the hook's classifier, with `safe` reported
 python3 hooks/grammar_classifier.py 'for svc in $(aws ecs list-services --cluster X); do aws ecs describe-services --cluster X --services "$svc"; done'
 ```
 
-Output: `{"decision": "unsafe|deny|unknown", "reason": "..."}`. The CLI
+Output: `{"decision": "reject|deny|unsafe|unknown", "reason": "..."}`. The CLI
 never prints `safe` (since 2.9.0); the hook and in-process callers of
 `classify_command` still see the classifier's own `safe`.
+
+### `reject`: shapes that are not judged (3.0.0)
+
+tree-sitter-bash hangs a redirect that follows an `&&`/`||` list on the
+whole list, where bash applies it to the last command only. With a pipe
+after it, `cd d && git log 2>&1 | head` parses as
+`(cd d && git log) 2>&1 | head`; bash runs `cd d && (git log 2>&1 | head)`.
+The tree makes `cd d` a pipeline stage, and any verdict read off it could
+be wrong, so YOLT does not produce one. A line holding that shape gets
+`reject`, whatever else is on it, and the reason names forms that parse
+reliably:
+
+    $ python3 hooks/grammar_classifier.py 'cd d && git log 2>&1 | head'
+    {"decision": "reject", "reason": "redirect `2>&1` follows the `&&`/`||` list `cd d && git log` inside a pipeline: ... Rewrite it: use `git -C d ...`, or put `cd d` on its own line, or brace the redirected command: `{ git log 2>&1; }`.", ...}
+
+`reject` means "rewrite this", not "this mutates". It outranks `deny`. The
+hook answers it with `deny` in every permission mode, so the agent reads
+the reason and retries; a consumer of the CLI should treat it as final in
+the same way. These lines are judged as before: `cd d && git log | head`
+(no redirect), `cd d && git log 2>&1` (no pipe), `{ a && b; } > f | c` and
+`(a && b) > f | c` (explicit grouping).
 
 The Python analyzer is invoked through the grammar classifier in
 normal use. To analyze a `.py` file in isolation (debugging the rules,
