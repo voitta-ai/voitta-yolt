@@ -230,9 +230,11 @@ class GrammarClassifier:
         ).format(redir_text, clip(self._slice(lst, src)), last_text)
 
         advice = []
-        # `cd DIR && CMD ...`: the two forms that need no grouping.
+        # `cd DIR && CMD ...`: the two forms that need no grouping. Not for
+        # `||`, where they would run CMD when the original would skip it.
         head = lst.named_children[0]
-        if len(lst.named_children) == 2 and head.type == "command":
+        if len(lst.named_children) == 2 and head.type == "command" \
+                and not any(c.type == "||" for c in lst.children):
             argv = self._argv_from_command(head, src)
             if len(argv) == 2 and argv[0] == "cd" \
                     and _PLAIN_WORD_RE.match(argv[1]):
@@ -477,6 +479,15 @@ class GrammarClassifier:
                 return False
             if not a.startswith("-"):
                 return True
+            if not a.startswith("--"):
+                # A cluster: `-uc` is `-u -c`, and `-W`/`-X` take the rest
+                # of the token, or the next argument, as their value.
+                for j, ch in enumerate(a[1:], 1):
+                    if ch in "cm":
+                        return True
+                    if ch in "WX":
+                        i += j == len(a) - 1
+                        break
             i += 1
         return False
 
