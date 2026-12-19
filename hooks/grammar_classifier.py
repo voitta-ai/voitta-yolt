@@ -218,11 +218,11 @@ class GrammarClassifier:
 
         lst = self._first_child(node, "list")
         last = lst.named_children[-1]
-        last_full = self._slice(last, src).strip()
+        last_full = self._slice(last, src)
         last_text = clip(last_full)
         redirects = [c for c in node.children
                      if c.type in ("file_redirect", "heredoc_redirect")]
-        redir_full = [self._slice(c, src).strip() for c in redirects]
+        redir_full = [self._slice(c, src) for c in redirects]
         redir_texts = [clip(t) for t in redir_full]
         redir_text = redir_texts[0]
         retval = (
@@ -242,8 +242,10 @@ class GrammarClassifier:
                 "line after the heredoc ends: `{ CMD <<EOF`, the body, "
                 "`EOF`, `}`")
         elif last_text != last_full or redir_texts != redir_full:
-            # A multi-line or clipped command or redirect cannot be quoted
-            # whole, and a clipped one would name a different file.
+            # Quoted only when it is the source text byte for byte. A
+            # multi-line or clipped piece cannot be quoted whole, a clipped
+            # redirect would name a different file, and stripping an escaped
+            # trailing space (`hi\ `) would change the word.
             advice = (
                 "brace the redirected command with its redirect: "
                 "`{ CMD > FILE; }`")
