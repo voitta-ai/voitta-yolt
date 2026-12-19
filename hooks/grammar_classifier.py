@@ -434,13 +434,19 @@ class GrammarClassifier:
                     decisions.append(self._classify_python(
                         body, "{} <<heredoc".format(argv[0]),
                     ))
-                    # Don't double-classify the bare `python3` argv, but
-                    # the commands in front of it in a list still run.
+                    # Only a bare `python3` or `python3 -` reads its program
+                    # from the heredoc. With anything else on the command
+                    # line (`-c`, `-m`, a script, a substitution) the
+                    # heredoc may be data, and the command is judged too.
+                    stdin_source = argv[1:] in ([], ["-"])
                     if py_node is list_tail:
+                        # The commands in front of it in the list still run.
                         for c in list_node.children:
-                            if c != list_tail:
+                            if c != list_tail or not stdin_source:
                                 self._walk(c, src, decisions, _depth)
-                    return
+                        return
+                    if stdin_source:
+                        return  # Don't double-classify the bare argv.
 
         for c in node.children:
             if c.type in ("file_redirect", "heredoc_redirect"):
