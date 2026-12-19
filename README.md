@@ -1099,11 +1099,13 @@ after it, `cd d && git log 2>&1 | head` parses as
 `(cd d && git log) 2>&1 | head`; bash runs `cd d && (git log 2>&1 | head)`.
 The tree makes `cd d` a pipeline stage, and any verdict read off it could
 be wrong, so YOLT does not produce one. A line holding that shape gets
-`reject`, whatever else is on it, and the reason names the form that parses
-reliably and keeps the line's meaning, `cd d && { git log 2>&1; } | head`:
+`reject`, whatever else is on it. The reason gives a fixed template for the
+form that parses reliably and keeps the line's meaning; here that is
+`cd d && { git log 2>&1; } | head`. It never quotes the line back as a
+rewrite:
 
     $ python3 hooks/grammar_classifier.py 'cd d && git log 2>&1 | head'
-    {"decision": "reject", "reason": "redirect `2>&1` follows the `&&`/`||` list `cd d && git log` inside a pipeline: ... Rewrite it: brace the redirected command: `{ git log 2>&1; }`.", ...}
+    {"decision": "reject", "reason": "redirect `2>&1` follows the `&&`/`||` list `cd d && git log` inside a pipeline: ... Rewrite it: group the redirected command with its redirect, as in `A && { CMD 2>&1; } | NEXT`, or `A && ! ( CMD 2>&1 ) | NEXT` when a `!` leads CMD.", ...}
 
 `reject` means "rewrite this", not "this mutates". It outranks `deny`. The
 hook answers it with `deny` in every permission mode, so the agent reads

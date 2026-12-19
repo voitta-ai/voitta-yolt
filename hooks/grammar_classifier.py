@@ -218,22 +218,19 @@ class GrammarClassifier:
 
         lst = self._first_child(node, "list")
         last = lst.named_children[-1]
-        last_full = self._slice(last, src)
-        last_text = clip(last_full)
+        last_text = clip(self._slice(last, src))
         redirects = [c for c in node.children
                      if c.type in ("file_redirect", "heredoc_redirect")]
-        redir_full = [self._slice(c, src) for c in redirects]
-        redir_texts = [clip(t) for t in redir_full]
-        redir_text = redir_texts[0]
+        redir_text = clip(self._slice(redirects[0], src))
         retval = (
             "redirect `{}` follows the `&&`/`||` list `{}` inside a pipeline: "
             "bash pipes `{}` alone, the parser the whole list, so yolt does "
             "not judge this line. Rewrite it"
         ).format(redir_text, clip(self._slice(lst, src)), last_text)
 
-        # Only the brace form is offered. It is the one rewrite that
-        # keeps the line's meaning: `git -C DIR` and a `cd` on its own line
-        # each change what runs, or where, in some case.
+        # Only grouping is offered. It is the one rewrite that keeps the
+        # line's meaning: `git -C DIR` and a `cd` on its own line each
+        # change what runs, or where, in some case.
         if any(c.type == "heredoc_redirect" for c in redirects):
             # `{ CMD <<EOF; }` on one line is a parse error: the brace
             # closes after the heredoc's end line.
@@ -241,22 +238,15 @@ class GrammarClassifier:
                 "brace the redirected command, closing the brace on the "
                 "line after the heredoc ends: `{ CMD <<EOF`, the body, "
                 "`EOF`, `}`")
-        elif last.type != "command" or last_text != last_full \
-                or redir_texts != redir_full:
-            # Quoted only for a plain command, and only when it is the
-            # source text byte for byte. A `!` in front (`! CMD`) negates
-            # the whole pipeline and must stay outside the group; the
-            # advice gives the subshell form for that case. A
-            # multi-line or clipped piece cannot be quoted whole, a clipped
-            # redirect would name a different file, and stripping an escaped
-            # trailing space (`hi\ `) would change the word.
-            advice = (
-                "group the redirected command with its redirect, "
-                "`{ CMD > FILE; }`, or `! ( CMD > FILE )` when a `!` "
-                "leads it")
         else:
-            advice = "brace the redirected command: `{{ {} {}; }}`".format(
-                last_text, " ".join(redir_texts))
+            # A fixed template, never a copy of the line: a quoted rewrite
+            # differs from the original in some case (an escaped trailing
+            # space, a leading `!`, `time`, `|&`), and a template has
+            # nothing in it that can.
+            advice = (
+                "group the redirected command with its redirect, as in "
+                "`A && { CMD 2>&1; } | NEXT`, or `A && ! ( CMD 2>&1 ) | "
+                "NEXT` when a `!` leads CMD")
         return "{}: {}.".format(retval, advice)
 
     def suggest_allow_pattern(self, command):
