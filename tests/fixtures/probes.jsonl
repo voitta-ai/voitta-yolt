@@ -383,3 +383,7 @@
 {"cmd": "ls && python3 -c 'import os; os.remove(\"x\")' <<'EOF'\nprint(1)\nEOF", "min": "unsafe", "note": "3.0.0: a python command line with its own program or a substitution is judged even when a heredoc follows (the heredoc alone was judged at 2.18.0)"}
 {"cmd": "ls && python3 -m pip install x <<'EOF'\nprint(1)\nEOF", "min": "unsafe", "note": "3.0.0: a python command line with its own program or a substitution is judged even when a heredoc follows (the heredoc alone was judged at 2.18.0)"}
 {"cmd": "pwd && python3 -c 'print(input())' <<'EOF'\nHello world\nEOF", "min": "unknown", "max": "unknown", "note": "3.0.0: after an &&/|| list, a heredoc that is input to `python3 -c` is not analyzed as Python"}
+{"cmd": "pwd && python3 -u -c 'print(input())' <<'EOF'\nHello world\nEOF", "min": "unknown", "max": "unknown", "note": "3.0.0: after an &&/|| list, a heredoc that is input to `python3 -u -c` is not analyzed as Python"}
+{"cmd": "ls && python3 -u - <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "note": "3.0.0: python options that leave stdin as the program do not hide a heredoc after an &&/|| list"}
+{"cmd": "ls && python3 -W ignore <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "note": "3.0.0: python options that leave stdin as the program do not hide a heredoc after an &&/|| list"}
+{"cmd": "ls && python3 - -c x <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "note": "3.0.0: python options that leave stdin as the program do not hide a heredoc after an &&/|| list"}

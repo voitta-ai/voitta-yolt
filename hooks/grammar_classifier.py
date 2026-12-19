@@ -432,11 +432,7 @@ class GrammarClassifier:
             # its input. In the list form the body is then left alone and
             # the command is judged like any other; the plain form keeps
             # judging both, as it always has.
-            names_program = len(argv) > 1 and (
-                argv[1] in ("-c", "-m")
-                or (argv[1] and not argv[1].startswith("-")
-                    and _PLAIN_WORD_RE.match(argv[1]) is not None))
-            if py_node is list_tail and names_program:
+            if py_node is list_tail and self._python_names_program(argv):
                 argv = None
             if argv and os.path.basename(argv[0]) in _PYTHON_INTERPRETERS:
                 body = self._heredoc_body(heredoc_node, src)
@@ -462,6 +458,27 @@ class GrammarClassifier:
             if c.type in ("file_redirect", "heredoc_redirect"):
                 continue
             self._walk(c, src, decisions, _depth)
+
+    @staticmethod
+    def _python_names_program(argv):
+        """Whether a Python command line names its own program (`-c`, `-m`
+        or a script path), so that stdin is input and not source. False on
+        any doubt: a bare `-`, no program at all, or a word that is not
+        plain text."""
+        i = 1
+        while i < len(argv):
+            a = argv[i]
+            if a in ("-c", "-m"):
+                return True
+            if a in ("-W", "-X", "--check-hash-based-pycs"):
+                i += 2
+                continue
+            if not a or a == "-" or _PLAIN_WORD_RE.match(a) is None:
+                return False
+            if not a.startswith("-"):
+                return True
+            i += 1
+        return False
 
     # --- Command classification ---
 
