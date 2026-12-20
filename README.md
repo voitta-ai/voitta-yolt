@@ -1137,6 +1137,28 @@ policy reads there is not reliable, so `! { git push origin master; }` is
 is an ordinary command and is judged as before, as are `{ a; }`,
 `if a; then b; fi` and `time a`.
 
+### Brace expansion asks (3.3.0)
+
+Bash expands `r{m,} -rf d` to `rm -rf d` before it looks for a command, so
+the words YOLT reads are not the words that run. YOLT does not expand
+them. A command with an unquoted `{a,b}` or `{a..b}` in its name or in any
+argument is `unsafe`, so it asks:
+
+    $ python3 hooks/grammar_classifier.py 'git pu{sh,} origin master'
+    {"decision": "unsafe", "reason": "brace expansion: bash runs other words than the ones written. Write the words out, or quote the braces if they are literal", ...}
+
+Before 3.3.0 such a line was judged by its written words, and a name or a
+subcommand spelled this way matched no rule: `r{m,} -rf d`,
+`env {rm,-rf,d}` and `git pu{sh,} origin master` were `unknown`. A
+stronger verdict read off the written words still stands:
+`git push {origin,master}` on the default branch is `deny`.
+
+The rule covers every argument, so a harmless `ls *.{js,ts}` or
+`mkdir -p a/{b,c}` asks too. Braces bash leaves alone are not counted: a
+pair with no `,` or `..` inside (`HEAD@{1}`, `{}`, `-I{}`), an unclosed
+one, and quoted or escaped ones (`'{a,b}'`, `\{a,b\}`). A brace
+expansion in a redirect target asked before 3.3.0 and still does.
+
 The Python analyzer is invoked through the grammar classifier in
 normal use. To analyze a `.py` file in isolation (debugging the rules,
 not the hook flow):

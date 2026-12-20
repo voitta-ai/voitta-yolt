@@ -423,3 +423,31 @@
 {"cmd": "! until false; do rm -rf /tmp/x; break; done", "min": "reject", "note": "3.2.0: negated until"}
 {"cmd": "! select i in 1; do rm -rf /tmp/x; break; done", "min": "reject", "note": "3.2.0: negated select"}
 {"cmd": "! function f { rm -rf /tmp/x; }", "min": "reject", "note": "3.2.0: negated function definition"}
+{"cmd": "r{m,} -rf /tmp/x", "min": "unsafe", "note": "3.3.0: a brace expansion in the command name expands to rm"}
+{"cmd": "r{m..m} -rf /tmp/x", "min": "unsafe", "note": "3.3.0: a one-element sequence in the command name expands to rm"}
+{"cmd": "/bin/r{m,} -rf /tmp/x", "min": "unsafe", "note": "3.3.0: the same behind a path"}
+{"cmd": "! {rm,-rf,/tmp/x}", "min": "unsafe", "note": "3.3.0: a brace list that expands to the command and its arguments, after `!`"}
+{"cmd": "env {rm,-rf,/tmp/x}", "min": "unsafe", "note": "3.3.0: the same through env"}
+{"cmd": "xargs r{m,} -rf", "min": "unsafe", "note": "3.3.0: brace expansion in a wrapped command name, xargs"}
+{"cmd": "bash -c 'r{m,} -rf /tmp/x'", "min": "unsafe", "note": "3.3.0: brace expansion in a bash -c body"}
+{"cmd": "echo $(r{m,} -rf /tmp/x)", "min": "unsafe", "note": "3.3.0: brace expansion in a command substitution"}
+{"cmd": "g{it,} push origin master", "min": "unsafe", "note": "3.3.0: brace expansion spelling git"}
+{"cmd": "git pu{sh,} origin master", "min": "unsafe", "note": "3.3.0: brace expansion in the git subcommand"}
+{"cmd": "git {push,origin,master}", "min": "unsafe", "note": "3.3.0: a brace list that expands to the subcommand and its arguments"}
+{"cmd": "find . {-delete,}", "min": "unsafe", "note": "3.3.0: a brace expansion that yields a flag"}
+{"cmd": "kubectl {delete,pod,x}", "min": "unsafe", "note": "3.3.0: a brace list as a CLI's verb and arguments"}
+{"cmd": "ls *.{js,ts}", "min": "unsafe", "note": "3.3.0: any unquoted brace expansion in an argument asks, a harmless one too"}
+{"cmd": "echo HEAD@{1}", "min": "unknown", "note": "3.3.0: a brace pair with no comma or `..` is literal", "max": "unknown"}
+{"cmd": "xargs -I{} echo {}", "min": "unknown", "note": "3.3.0: an empty brace pair is literal", "max": "unknown"}
+{"cmd": "echo {a}", "min": "unknown", "note": "3.3.0: a single-element brace is literal", "max": "unknown"}
+{"cmd": "echo {a,b", "min": "unknown", "note": "3.3.0: an unclosed brace is literal", "max": "unknown"}
+{"cmd": "echo \"{a,b}\"", "min": "unknown", "note": "3.3.0: a double-quoted brace list is not expanded", "max": "unknown"}
+{"cmd": "echo '{a,b}'", "min": "unknown", "note": "3.3.0: a single-quoted brace list is not expanded", "max": "unknown"}
+{"cmd": "echo \\{a,b\\}", "min": "unknown", "note": "3.3.0: an escaped brace list is not expanded", "max": "unknown"}
+{"cmd": "echo ${X}", "min": "unknown", "note": "3.3.0: a parameter expansion is not a brace expansion", "max": "unknown"}
+{"cmd": "jq '{a,b}' f.json", "min": "unknown", "note": "3.3.0: a quoted jq object is not a brace expansion", "max": "unknown"}
+{"cmd": "git push {origin,master}", "min": "deny", "note": "3.3.0: a deny read off the written words stands beside a brace expansion"}
+{"cmd": "mkdir -p a/{b,c}", "min": "unsafe", "note": "3.3.0: a harmless brace expansion in an argument asks"}
+{"cmd": "aws s{3..3} rm s3://b/k", "min": "unsafe", "note": "3.3.0: a numeric sequence inside a word is a brace expansion"}
+{"cmd": "python{3..3} x.py", "min": "unsafe", "note": "3.3.0: a numeric sequence in the command name"}
+{"cmd": "echo x > ~/.claude/setting{s..s}.json", "min": "unsafe", "note": "3.3.0: a brace expansion in a protected redirect target asks, as it did before"}
