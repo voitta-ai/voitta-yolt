@@ -95,6 +95,17 @@ _MAX_VAR_VALUES = 16
 _MAX_VAR_DEPTH = 8
 _MKTEMP_SAFE_FLAGS = {"-d", "-q", "-u", "--directory", "--quiet", "--dry-run"}
 
+# Words bash reads as syntax in command position. tree-sitter-bash knows
+# them too, so one that surfaces as a command's name marks a place where
+# the grammar gave up on a compound command and read its words as a simple
+# one: after `!`, `{ rm x; }` becomes a command named `{` with `rm` as an
+# argument. `time` is not here: the rules treat it as a wrapper, and
+# `_misparsed_reserved_word` looks at what it wraps.
+_RESERVED_COMMAND_WORDS = {
+    "{", "}", "!", "if", "then", "elif", "else", "fi", "for", "while",
+    "until", "do", "done", "case", "esac", "select", "function", "coproc",
+}
+
 _WRITE_REDIR_OPS = {">", ">>", "&>", "&>>", "1>", "1>>", "2>", "2>>",
                     ">|", ">&"}
 
@@ -148,7 +159,8 @@ class GrammarClassifier:
 
         # A shape the grammar parses differently from bash is not judged:
         # every verdict below would be read off the wrong tree.
-        misparsed = self._misparsed_redirect(root, src)
+        misparsed = self._misparsed_reserved_word(root, src) \
+            or self._misparsed_redirect(root, src)
 
         cwds_token = None
         if _depth == 0:
@@ -168,11 +180,13 @@ class GrammarClassifier:
             if cwds_token is not None:
                 WRITE_CWDS.reset(cwds_token)
         if misparsed is not None:
-            # The walk still ran, for one purpose: a deny. The deny policy
-            # reads a command's argv, which the misparse does not touch (it
-            # concerns only where a redirect binds), so a refusal found on
-            # this line stands. Every other verdict read off the tree is
-            # dropped in favor of the reject.
+            # The walk still ran, for one purpose: a deny. A misparsed
+            # redirect leaves every argv as bash has it, so the deny policy
+            # reads the right words. A reserved word read as a command name
+            # does not, and a deny may be missed there; one that is found
+            # still stands, since it only makes the answer stricter. Every
+            # other verdict read off the tree is dropped in favor of the
+            # reject.
             if decisions:
                 result = aggregate_decisions(decisions)
                 if result[0] == DECISION_DENY:
@@ -259,6 +273,69 @@ class GrammarClassifier:
                 "NEXT`), with `! ( CMD 2>&1 )` as the group when a `!` "
                 "leads CMD")
         return "{}: {}.".format(retval, advice)
+
+    def _misparsed_reserved_word(self, root, src):
+        """The rewrite advice for the first command the grammar built out
+        of a compound command's words, or None when the line has none.
+
+        Two shapes. A command whose name is a reserved word: bash reads
+        `! { rm x; }` as a negated group, tree-sitter-bash as
+
+            negated_command
+              command            '{ rm x'
+                command_name     '{'
+            command              '}'
+
+        so `rm` is an argument and is never judged. And `time` in front of
+        a compound command, which bash times as a whole and the grammar
+        reads as `time` with the compound's words, or a subshell, as its
+        arguments. Only an unquoted word counts: `'{' x` and `./if x` run
+        a program by that name in bash too."""
+        hit = None
+        stack = [root]
+        while stack and hit is None:
+            n = stack.pop()
+            stack.extend(reversed(n.children))
+            if n.type != "command":
+                continue
+            name = self._first_child(n, "command_name")
+            if name is None or len(name.children) != 1 \
+                    or name.children[0].type != "word":
+                continue
+            words = self._slice(name, src).split()
+            if not words:
+                continue
+            if words[0] in _RESERVED_COMMAND_WORDS:
+                hit = words[0]
+            elif words == ["time"]:
+                for c in n.children[n.children.index(name) + 1:]:
+                    text = self._slice(c, src)
+                    if c.type == "word" and text.startswith("-"):
+                        continue
+                    if c.type == "subshell" or (
+                            c.type == "word"
+                            and text in _RESERVED_COMMAND_WORDS):
+                        hit = "time"
+                    break
+        if hit is None:
+            return None
+        if hit == "time":
+            return (
+                "`time` is followed by a compound command or a `!`: bash "
+                "times all of it, the parser reads its words as arguments "
+                "of `time`, so yolt does not judge this line. Rewrite it: "
+                "time a shell that runs it, as in `time bash -c 'CMDS'`.")
+        if hit == "coproc":
+            return (
+                "`coproc` runs what follows it as a coprocess, which the "
+                "parser reads as arguments of a command named `coproc`, so "
+                "yolt does not judge this line. Rewrite it without "
+                "`coproc`.")
+        return (
+            "`{}` is in command position: bash reads it as shell syntax, "
+            "the parser as the name of a command, so yolt does not judge "
+            "this line. Rewrite it: after a `!`, put the compound command "
+            "in a subshell, as in `! ( CMDS )`.").format(hit)
 
     def suggest_allow_pattern(self, command):
         """Best-effort `Bash(...)` allow hint for a single primary command.

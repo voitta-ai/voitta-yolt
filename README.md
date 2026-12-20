@@ -1117,6 +1117,26 @@ the same way. These lines are judged as before: `cd d && git log | head`
 (no redirect), `cd d && git log 2>&1` (no pipe), `{ a && b; } > f | c` and
 `(a && b) > f | c` (explicit grouping).
 
+A second shape gets `reject` since 3.2.0: a reserved word that the parser
+reads as the name of a command. After a `!`, tree-sitter-bash does not
+see a compound command, so `! { rm -rf d; }` becomes a command named `{`
+with `rm` as an argument, and `! if ...; fi`, `! while ...; done` and
+`! for ...; done` become commands named `if`, `then`, `do` and so on.
+`time` in front of a brace group, a subshell, an `if` or a `!` goes the
+same way, and `coproc` was not known as something that runs a command.
+Before 3.2.0 these lines were `unknown` and the command inside was never
+judged. The reason names the forms that parse: `! ( CMDS )` for a negated
+group and `time bash -c 'CMDS'` for a timed one.
+
+    $ python3 hooks/grammar_classifier.py '! { rm -rf d; }'
+    {"decision": "reject", "reason": "`{` is in command position: bash reads it as shell syntax, the parser as the name of a command, so yolt does not judge this line. Rewrite it: ...", ...}
+
+A deny on such a line is kept when one is found, but the argv the deny
+policy reads there is not reliable, so `! { git push origin master; }` is
+`reject`, not `deny`. A quoted or path-qualified name (`'{' x`, `./if x`)
+is an ordinary command and is judged as before, as are `{ a; }`,
+`if a; then b; fi` and `time a`.
+
 The Python analyzer is invoked through the grammar classifier in
 normal use. To analyze a `.py` file in isolation (debugging the rules,
 not the hook flow):

@@ -396,3 +396,30 @@
 {"cmd": "bash -c 'true && git push origin master 2>&1 | tail'", "min": "deny", "note": "3.1.0: deny outranks reject; a push to the default branch is refused even inside the misparsed pipeline-stage shape (reject at 3.0.0, deny at 2.18.0)"}
 {"cmd": "cd /tmp && git status 2>&1 | head", "min": "reject", "max": "reject", "note": "3.1.0: with no deny on the line, the misparsed pipeline-stage shape is still rejected"}
 {"cmd": "true && rm -rf /tmp/x 2>&1 | tail", "min": "reject", "max": "reject", "note": "3.1.0: only deny outranks reject; unsafe does not"}
+{"cmd": "! { rm -rf /tmp/x; }", "min": "reject", "note": "3.2.0: a negated brace group is read as a command named `{`"}
+{"cmd": "if ! { rm -rf /tmp/x; }; then echo a; fi", "min": "reject", "note": "3.2.0: negated brace group as an if condition"}
+{"cmd": "true && ! { rm -rf /tmp/x; }", "min": "reject", "note": "3.2.0: negated brace group after &&"}
+{"cmd": "x=$(! { rm -rf /tmp/x; })", "min": "reject", "note": "3.2.0: negated brace group in a command substitution"}
+{"cmd": "bash -c '! { rm -rf /tmp/x; }'", "min": "reject", "note": "3.2.0: negated brace group in a bash -c body"}
+{"cmd": "! if true; then rm -rf /tmp/x; fi", "min": "reject", "note": "3.2.0: negated if is read as commands named if/then/fi"}
+{"cmd": "! while true; do rm -rf /tmp/x; break; done", "min": "reject", "note": "3.2.0: negated while"}
+{"cmd": "! for i in 1; do rm -rf /tmp/x; done", "min": "reject", "note": "3.2.0: negated for"}
+{"cmd": "time { rm -rf /tmp/x; }", "min": "reject", "note": "3.2.0: time before a brace group"}
+{"cmd": "time ( rm -rf /tmp/x )", "min": "reject", "note": "3.2.0: time before a subshell"}
+{"cmd": "time ! rm -rf /tmp/x", "min": "reject", "note": "3.2.0: time before a negated command"}
+{"cmd": "time if true; then rm -rf /tmp/x; fi", "min": "reject", "note": "3.2.0: time before an if"}
+{"cmd": "coproc rm -rf /tmp/x", "min": "reject", "note": "3.2.0: coproc runs the command after it"}
+{"cmd": "{ echo a; }", "min": "unknown", "note": "3.2.0: a brace group the grammar parses is still judged", "max": "unknown"}
+{"cmd": "echo { a }", "min": "unknown", "note": "3.2.0: a brace as an argument is not a misparse", "max": "unknown"}
+{"cmd": "if true; then echo a; fi", "min": "unknown", "note": "3.2.0: an if the grammar parses is still judged", "max": "unknown"}
+{"cmd": "time ls", "min": "unknown", "note": "3.2.0: time before a simple command is still a wrapper", "max": "unknown"}
+{"cmd": "! ( rm -rf /tmp/x )", "min": "unsafe", "note": "3.2.0: the advised rewrite, a negated subshell, is judged", "max": "unsafe"}
+{"cmd": "time bash -c '{ rm -rf /tmp/x; }'", "min": "unsafe", "note": "3.2.0: the advised rewrite for time is judged", "max": "unsafe"}
+{"cmd": "! {\ngit push origin master\n}", "min": "deny", "note": "3.2.0: a push to the default branch in a multi-line negated group stays deny"}
+{"cmd": "if ! {\ngit push origin master\n}; then echo a; fi", "min": "deny", "note": "3.2.0: the same as an if condition stays deny"}
+{"cmd": "time -p { git push origin master; }", "min": "deny", "note": "3.2.0: a push to the default branch after time -p and a brace stays deny"}
+{"cmd": "time -p ! git push origin master", "min": "deny", "note": "3.2.0: a negated push after time -p stays deny"}
+{"cmd": "! { git push origin master; }", "min": "reject", "note": "3.2.0: on one line the push is an argument of `{`, so the deny policy does not see it and the line is reject"}
+{"cmd": "! until false; do rm -rf /tmp/x; break; done", "min": "reject", "note": "3.2.0: negated until"}
+{"cmd": "! select i in 1; do rm -rf /tmp/x; break; done", "min": "reject", "note": "3.2.0: negated select"}
+{"cmd": "! function f { rm -rf /tmp/x; }", "min": "reject", "note": "3.2.0: negated function definition"}
