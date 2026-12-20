@@ -367,7 +367,7 @@
 {"cmd": "a || b > /dev/null | c", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
 {"cmd": "bash -c 'cd X && git s 2>&1 | head'", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged (inside bash -c)"}
 {"cmd": "echo $(cd X && ls 2>&1 | head)", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged (inside a substitution)"}
-{"cmd": "git push --force origin master && echo x 2>&1 | cat", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged; outranks deny"}
+{"cmd": "git push --force origin master && echo x 2>&1 | cat", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
 {"cmd": "cd X && git s | head", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
 {"cmd": "cd X && git s 2>&1", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
 {"cmd": "a && b > /dev/null", "min": "unknown", "max": "unknown", "note": "3.0.0: not the misparsed pipeline-stage shape; must not be rejected"}
@@ -390,3 +390,9 @@
 {"cmd": "pwd && python3 -uc 'print(input())' <<'EOF'\nHello world\nEOF", "min": "unknown", "max": "unknown", "note": "3.0.0: after an &&/|| list, a heredoc that is input to `python3 -uc` is not analyzed as Python"}
 {"cmd": "ls && python3 -uW ignore <<'EOF'\nimport os; os.remove('x')\nEOF", "min": "unsafe", "note": "3.0.0: python options that leave stdin as the program do not hide a heredoc after an &&/|| list"}
 {"cmd": "cd /tmp || git status 2>&1 | head", "min": "reject", "note": "3.0.0: a redirected &&/|| list as a pipeline stage is a shape tree-sitter-bash misparses; rejected, not judged"}
+{"cmd": "cd . && git push origin master 2>&1 | tail", "min": "deny", "note": "3.1.0: deny outranks reject; a push to the default branch is refused even inside the misparsed pipeline-stage shape (reject at 3.0.0, deny at 2.18.0)"}
+{"cmd": "true && git push origin master 2>&1 | tail", "min": "deny", "note": "3.1.0: deny outranks reject; a push to the default branch is refused even inside the misparsed pipeline-stage shape (reject at 3.0.0, deny at 2.18.0)"}
+{"cmd": "git status && git push origin master 2>&1 | tail", "min": "deny", "note": "3.1.0: deny outranks reject; a push to the default branch is refused even inside the misparsed pipeline-stage shape (reject at 3.0.0, deny at 2.18.0)"}
+{"cmd": "bash -c 'true && git push origin master 2>&1 | tail'", "min": "deny", "note": "3.1.0: deny outranks reject; a push to the default branch is refused even inside the misparsed pipeline-stage shape (reject at 3.0.0, deny at 2.18.0)"}
+{"cmd": "cd /tmp && git status 2>&1 | head", "min": "reject", "max": "reject", "note": "3.1.0: with no deny on the line, the misparsed pipeline-stage shape is still rejected"}
+{"cmd": "true && rm -rf /tmp/x 2>&1 | tail", "min": "reject", "max": "reject", "note": "3.1.0: only deny outranks reject; unsafe does not"}

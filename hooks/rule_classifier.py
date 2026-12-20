@@ -41,7 +41,7 @@ DECISION_DENY = "deny"
 # differently from bash (a redirected `&&`/`||` list as a pipeline stage),
 # so any verdict read off the tree could be wrong.
 # The reason names a form that parses reliably. It means "rewrite this",
-# not "this mutates", and nothing a line contains can outrank it.
+# not "this mutates". Only a `deny` found on the same line outranks it.
 DECISION_REJECT = "reject"
 
 SUBSTITUTION_PLACEHOLDER = "__YOLT_SUB__"
@@ -469,11 +469,11 @@ def match_allow_patterns(command, patterns):
 def aggregate_decisions(decisions):
     """Combine (decision, reason) results.
 
-    Precedence: reject > deny > unsafe > unknown > safe. `deny` outranks
-    the verdicts below it because one refused segment condemns the whole
-    command line -- there is no way to run `A && B` with B refused.
-    `reject` outranks `deny` because a line holding a shape the grammar
-    misparses has no reliable verdict for anything else on it either.
+    Precedence: deny > reject > unsafe > unknown > safe. `deny` outranks
+    everything because one refused segment condemns the whole command line
+    -- there is no way to run `A && B` with B refused. `reject` outranks the
+    rest because a line holding a shape the grammar misparses has no
+    reliable verdict for anything else on it.
     """
     if not decisions:
         return (DECISION_SAFE, "nothing to classify")
@@ -490,13 +490,13 @@ def aggregate_decisions(decisions):
         retval = list(seen)
         return retval
 
-    reject_reasons = _reasons(DECISION_REJECT)
-    if reject_reasons:
-        return (DECISION_REJECT, "; ".join(reject_reasons))
-
     deny_reasons = _reasons(DECISION_DENY)
     if deny_reasons:
         return (DECISION_DENY, "; ".join(deny_reasons))
+
+    reject_reasons = _reasons(DECISION_REJECT)
+    if reject_reasons:
+        return (DECISION_REJECT, "; ".join(reject_reasons))
 
     unsafe_reasons = _reasons(DECISION_UNSAFE)
     unknown_reasons = _reasons(DECISION_UNKNOWN)

@@ -149,8 +149,6 @@ class GrammarClassifier:
         # A shape the grammar parses differently from bash is not judged:
         # every verdict below would be read off the wrong tree.
         misparsed = self._misparsed_redirect(root, src)
-        if misparsed is not None:
-            return (DECISION_REJECT, misparsed)
 
         cwds_token = None
         if _depth == 0:
@@ -169,6 +167,17 @@ class GrammarClassifier:
             self._vars = outer_vars
             if cwds_token is not None:
                 WRITE_CWDS.reset(cwds_token)
+        if misparsed is not None:
+            # The walk still ran, for one purpose: a deny. The deny policy
+            # reads a command's argv, which the misparse does not touch (it
+            # concerns only where a redirect binds), so a refusal found on
+            # this line stands. Every other verdict read off the tree is
+            # dropped in favor of the reject.
+            if decisions:
+                result = aggregate_decisions(decisions)
+                if result[0] == DECISION_DENY:
+                    return result
+            return (DECISION_REJECT, misparsed)
         if not decisions:
             return (DECISION_SAFE, "no commands")
         return aggregate_decisions(decisions)
