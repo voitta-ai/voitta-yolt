@@ -572,6 +572,58 @@ class GrammarClassifier:
     # --- Command classification ---
 
     def _classify_command_node(self, node, src, _depth):
+        result = self._classify_command_words(node, src, _depth)
+        # Bash expands `r{m,} -rf d` to `rm -rf d` before it looks for a
+        # command, so the words judged above are not the words that run.
+        # Nothing here expands them: the line asks, and a stronger verdict
+        # read off the written words (a deny, a mutating rule) still stands.
+        if self._has_brace_expansion(node, src):
+            return aggregate_decisions([result, (
+                DECISION_UNSAFE,
+                "brace expansion: bash runs other words than the ones "
+                "written. Write the words out, or quote the braces if they "
+                "are literal")])
+        return result
+
+    def _has_brace_expansion(self, command_node, src):
+        """True when the command's name or one of its arguments holds an
+        unquoted `{a,b}` or `{a..b}`.
+
+        The grammar gives a numeric sequence as a `brace_expression`,
+        alone or inside a `concatenation`, and every other form as a
+        `concatenation` with `{` and `}` as words of their own. A pair
+        with no `,` or `..`
+        between them (`HEAD@{1}`, `{}`, `-I{}`) is literal in bash too.
+        A quoted or escaped brace is not a word of its own, so it is never
+        counted."""
+        words = []
+        for c in command_node.children:
+            words.extend(c.children if c.type == "command_name" else [c])
+        for w in words:
+            if w.type == "brace_expression":
+                return True
+            if w.type != "concatenation":
+                continue
+            inner = None
+            for part in w.children:
+                if part.type == "brace_expression":
+                    return True
+                text = self._slice(part, src)
+                if part.type == "word" and text == "{":
+                    if inner is None:
+                        inner = ""
+                    else:
+                        inner += text
+                elif inner is not None:
+                    if part.type == "word" and text == "}":
+                        if "," in inner or ".." in inner:
+                            return True
+                        inner = None
+                    else:
+                        inner += text
+        return False
+
+    def _classify_command_words(self, node, src, _depth):
         argv = self._argv_from_command(node, src)
         if not argv:
             return (DECISION_SAFE, "empty command")
