@@ -451,3 +451,38 @@
 {"cmd": "aws s{3..3} rm s3://b/k", "min": "unsafe", "note": "3.3.0: a numeric sequence inside a word is a brace expansion"}
 {"cmd": "python{3..3} x.py", "min": "unsafe", "note": "3.3.0: a numeric sequence in the command name"}
 {"cmd": "echo x > ~/.claude/setting{s..s}.json", "min": "unsafe", "note": "3.3.0: a brace expansion in a protected redirect target asks, as it did before"}
+{"cmd": "$X -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a variable as the command name asks"}
+{"cmd": "\"$X\" -rf /tmp/x", "min": "unsafe", "note": "3.4.0: the same, quoted"}
+{"cmd": "${X:-rm} -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a parameter expansion with a default as the command name"}
+{"cmd": "X=rm; $X -rf /tmp/a", "min": "unsafe", "note": "3.4.0: command name via a variable set on the line runs rm"}
+{"cmd": "env $X -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a variable command name through env"}
+{"cmd": "xargs $X", "min": "unsafe", "note": "3.4.0: a variable command name through xargs"}
+{"cmd": "$(echo rm) -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a command substitution as the command name"}
+{"cmd": "`echo rm` -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a backtick substitution as the command name"}
+{"cmd": "$(echo rm -rf /tmp/x)", "min": "unsafe", "note": "3.4.0: a line that is only a substitution runs its output"}
+{"cmd": "$\"rm\" -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a translated string as the command name"}
+{"cmd": "/bin/r? -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a glob as the command name"}
+{"cmd": "/bin/r* -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a star glob as the command name"}
+{"cmd": "r\\m -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a backslash inside the command name is dropped by bash"}
+{"cmd": "\\rm -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a leading backslash on the command name"}
+{"cmd": "command r\\m -rf /tmp/x", "min": "unsafe", "note": "3.4.0: an escaped name behind `command`"}
+{"cmd": "r\\\nm -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a line continuation inside the command name"}
+{"cmd": "echo x | tee ~/.bash\\rc", "min": "unsafe", "note": "3.4.0: an escaped protected path as a tee argument"}
+{"cmd": "g\\it push", "min": "deny", "note": "3.4.0: backslash-escaped git still reaches the deny policy"}
+{"cmd": "g\\it push origin master", "min": "deny", "note": "3.4.0: the same with the branch named"}
+{"cmd": "git pu\\sh origin master", "min": "deny", "note": "3.4.0: a backslash in the git subcommand"}
+{"cmd": "env g\\it push origin master", "min": "deny", "note": "3.4.0: escaped git through env"}
+{"cmd": "$HOME/bin/x", "min": "unknown", "note": "3.4.0: a variable directory with a plain program name is not asked about", "max": "unknown"}
+{"cmd": "\"$VENV\"/bin/x a", "min": "unknown", "note": "3.4.0: the same with the directory quoted", "max": "unknown"}
+{"cmd": "${DIR}/run.sh", "min": "unknown", "note": "3.4.0: the same with braces", "max": "unknown"}
+{"cmd": "[ -f x ] && echo a", "min": "unknown", "note": "3.4.0: `[` is the test command, not a glob", "max": "unknown"}
+{"cmd": "echo $X", "min": "unknown", "note": "3.4.0: a variable as an argument is not a command name", "max": "unknown"}
+{"cmd": "ls my\\ file.txt", "min": "unknown", "note": "3.4.0: an escaped space in an argument is judged as before", "max": "unknown"}
+{"cmd": "\\ls", "min": "unknown", "note": "3.4.0: an escaped name with no rule stays unknown", "max": "unknown"}
+{"cmd": "${X:-/bin/rm} -rf /tmp/x", "min": "unsafe", "note": "3.4.0: a slash inside ${...} is not a path separator, so the name is not literal"}
+{"cmd": "${X##*/} -rf /tmp/x", "min": "unsafe", "note": "3.4.0: the same with a pattern removal"}
+{"cmd": "r\\\n\\\nm -rf /tmp/x", "min": "unsafe", "note": "3.4.0: two line continuations inside the command name"}
+{"cmd": "git pu\\\n\\\nsh origin master", "min": "deny", "note": "3.4.0: two line continuations inside the git subcommand"}
+{"cmd": "source \\~/.bashrc", "min": "unsafe", "note": "3.4.0: an escaped tilde is not the home directory, so the profile exemption does not apply"}
+{"cmd": "echo x | tee \\~/.bashrc", "min": "unsafe", "note": "3.4.0: an escaped tilde in a tee target keeps asking"}
+{"cmd": "env FOO\\=1 rm -rf /tmp/x", "min": "unsafe", "note": "3.4.0: an escaped `=` is still an env assignment, so rm is reached"}
