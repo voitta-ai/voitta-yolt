@@ -1170,11 +1170,13 @@ it is `unsafe`, also behind a wrapper such as `env` or `xargs`:
     $ python3 hooks/grammar_classifier.py '$X -rf d'
     {"decision": "unsafe", "reason": "command name is not literal: $X. Write the program's name out", ...}
 
-Only the last path component counts, so `$HOME/bin/x` and
-`"$VENV"/bin/python` are judged by their program name as before; a `/`
-inside `${...}` is not a separator, so `${X:-/bin/rm} -rf d` asks. A
-variable set on the same line is not resolved for this: `X=rm; $X -rf d`
-asks. A line like `"$PYTHON" x.py` asks too.
+When the expansion is quoted, only the last path component counts:
+`"$HOME/bin/x"` and `"$VENV"/bin/python` are judged by their program name
+as before. Unquoted, bash splits the value into words, and the first one
+can be the program, so `$X/bin/y` and `$HOME/bin/x` ask. A `/` inside
+`${...}` is not a separator, so `"${X:-/bin/rm}" -rf d` asks. A variable
+set on the same line is not resolved for this: `X=rm; $X -rf d` asks. A
+line like `"$PYTHON" x.py` asks too.
 
 A backslash is different, because what bash does with it is fixed: outside
 quotes it drops the backslash and keeps the next character, and a

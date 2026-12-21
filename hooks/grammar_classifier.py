@@ -37,6 +37,7 @@ from rule_classifier import (
     CWD_UNRESOLVED,
     SUBSTITUTION_PLACEHOLDER,
     WRITE_CWDS,
+    SPLIT_WORDS,
     RuleClassifier,
     aggregate_decisions,
     load_shell_rules,
@@ -578,7 +579,15 @@ class GrammarClassifier:
     # --- Command classification ---
 
     def _classify_command_node(self, node, src, _depth):
-        result = self._classify_command_words(node, src, _depth)
+        split = []
+        argv = self._argv_from_command(node, src, split)
+        token = SPLIT_WORDS.set(frozenset(
+            self._resolve_arg(a, node.start_byte)
+            for a, s in zip(argv, split) if s))
+        try:
+            result = self._classify_command_words(node, src, _depth)
+        finally:
+            SPLIT_WORDS.reset(token)
         # Bash expands `r{m,} -rf d` to `rm -rf d` before it looks for a
         # command, so the words judged above are not the words that run.
         # Nothing here expands them: the line asks, and a stronger verdict
@@ -997,7 +1006,22 @@ class GrammarClassifier:
 
     # --- Argv reconstruction ---
 
-    def _argv_from_command(self, command_node, src):
+    _SPLITTING_NODES = ("simple_expansion", "expansion",
+                        "command_substitution")
+
+    def _may_split(self, node):
+        """True when the word holds an expansion outside quotes, whose
+        value bash splits into fields."""
+        if node.type == "command_name":
+            return any(self._may_split(c) for c in node.children)
+        if node.type in self._SPLITTING_NODES:
+            return True
+        return node.type == "concatenation" and any(
+            c.type in self._SPLITTING_NODES for c in node.children)
+
+    def _argv_from_command(self, command_node, src, split=None):
+        """The command's words. With `split`, a list, it gets one flag per
+        word: whether bash may split that word into several."""
         argv = []
         prev = None
         for c in command_node.children:
@@ -1013,8 +1037,12 @@ class GrammarClassifier:
                     and _WORD_CONTINUATION_RE.fullmatch(
                         src[prev.end_byte:c.start_byte]):
                 argv[-1] += text
+                if split is not None:
+                    split[-1] = split[-1] or self._may_split(c)
             else:
                 argv.append(text)
+                if split is not None:
+                    split.append(self._may_split(c))
             prev = c
         return argv
 

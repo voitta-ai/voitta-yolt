@@ -472,9 +472,7 @@
 {"cmd": "g\\it push origin master", "min": "deny", "note": "3.4.0: the same with the branch named"}
 {"cmd": "git pu\\sh origin master", "min": "deny", "note": "3.4.0: a backslash in the git subcommand"}
 {"cmd": "env g\\it push origin master", "min": "deny", "note": "3.4.0: escaped git through env"}
-{"cmd": "$HOME/bin/x", "min": "unknown", "note": "3.4.0: a variable directory with a plain program name is not asked about", "max": "unknown"}
 {"cmd": "\"$VENV\"/bin/x a", "min": "unknown", "note": "3.4.0: the same with the directory quoted", "max": "unknown"}
-{"cmd": "${DIR}/run.sh", "min": "unknown", "note": "3.4.0: the same with braces", "max": "unknown"}
 {"cmd": "[ -f x ] && echo a", "min": "unknown", "note": "3.4.0: `[` is the test command, not a glob", "max": "unknown"}
 {"cmd": "echo $X", "min": "unknown", "note": "3.4.0: a variable as an argument is not a command name", "max": "unknown"}
 {"cmd": "ls my\\ file.txt", "min": "unknown", "note": "3.4.0: an escaped space in an argument is judged as before", "max": "unknown"}
@@ -486,3 +484,13 @@
 {"cmd": "source \\~/.bashrc", "min": "unsafe", "note": "3.4.0: an escaped tilde is not the home directory, so the profile exemption does not apply"}
 {"cmd": "echo x | tee \\~/.bashrc", "min": "unsafe", "note": "3.4.0: an escaped tilde in a tee target keeps asking"}
 {"cmd": "env FOO\\=1 rm -rf /tmp/x", "min": "unsafe", "note": "3.4.0: an escaped `=` is still an env assignment, so rm is reached"}
+{"cmd": "$X/bin/y a", "min": "unsafe", "note": "3.4.0: an unquoted expansion before a path may split, so its first word can be the program"}
+{"cmd": "${X}/bin/y", "min": "unsafe", "note": "3.4.0: the same with braces"}
+{"cmd": "$(echo a)/bin/y", "min": "unsafe", "note": "3.4.0: the same with a command substitution"}
+{"cmd": "$HOME/bin/x", "min": "unsafe", "note": "3.4.0: an unquoted variable directory asks; quoted it does not"}
+{"cmd": "env $X/bin/y", "min": "unsafe", "note": "3.4.0: an unquoted expansion before a path, through env"}
+{"cmd": "xargs $X/bin/y", "min": "unsafe", "note": "3.4.0: the same through xargs"}
+{"cmd": "/opt/$X/y", "min": "unsafe", "note": "3.4.0: an unquoted expansion in the middle of the path"}
+{"cmd": "\"$HOME/bin/x\"", "min": "unknown", "note": "3.4.0: a quoted variable directory with a plain program name is not asked about", "max": "unknown"}
+{"cmd": "\"${DIR}\"/run.sh", "min": "unknown", "note": "3.4.0: the same with braces", "max": "unknown"}
+{"cmd": "ls $DIR/file", "min": "unknown", "note": "3.4.0: an unquoted expansion in an argument is not a command name", "max": "unknown"}
