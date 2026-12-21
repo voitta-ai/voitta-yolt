@@ -1159,6 +1159,36 @@ pair with no `,` or `..` inside (`HEAD@{1}`, `{}`, `-I{}`), an unclosed
 one, and quoted or escaped ones (`'{a,b}'`, `\{a,b\}`). A brace
 expansion in a redirect target asked before 3.3.0 and still does.
 
+### A command name that is not literal asks (3.4.0)
+
+Which program runs can depend on a value YOLT cannot read: a variable
+(`$X -rf d`, `"$X" -rf d`), a substitution's output (`$(echo rm) -rf d`),
+a glob match (`/bin/r? -rf d`) or a translated string (`$"rm" -rf d`).
+Before 3.4.0 such a name matched no rule and the line was `unknown`. Now
+it is `unsafe`, also behind a wrapper such as `env` or `xargs`:
+
+    $ python3 hooks/grammar_classifier.py '$X -rf d'
+    {"decision": "unsafe", "reason": "command name is not literal: $X. Write the program's name out", ...}
+
+When the expansion is quoted, only the last path component counts:
+`"$HOME/bin/x"` and `"$VENV"/bin/python` are judged by their program name
+as before. Unquoted, bash splits the value into words, and the first one
+can be the program, so `$X/bin/y` and `$HOME/bin/x` ask. So do a quoted
+`"$@"` and `"${a[@]}"`, which give one word per parameter or element. A `/` inside
+`${...}` is not a separator, so `"${X:-/bin/rm}" -rf d` asks. A variable
+set on the same line is not resolved for this: `X=rm; $X -rf d` asks. A
+line like `"$PYTHON" x.py` asks too.
+
+A backslash is different, because what bash does with it is fixed: outside
+quotes it drops the backslash and keeps the next character, and a
+backslash-newline joins two halves of a word. YOLT now reads unquoted
+words the same way, so `r\m -rf d` is judged as `rm -rf d`, and
+`g\it push origin master` on the default branch is `deny`. Before 3.4.0
+both were `unknown`. Only a backslash before a letter, a digit or one of
+`_./:=+@%-` is dropped. Before anything else (`\~`, `\$`, `\*`, `\;`,
+an escaped space) it stays, so an escaped character is never taken for a
+home directory, a variable or a glob.
+
 The Python analyzer is invoked through the grammar classifier in
 normal use. To analyze a `.py` file in isolation (debugging the rules,
 not the hook flow):

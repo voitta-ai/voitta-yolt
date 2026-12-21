@@ -37,6 +37,7 @@ from rule_classifier import (
     CWD_UNRESOLVED,
     SUBSTITUTION_PLACEHOLDER,
     WRITE_CWDS,
+    SPLIT_WORDS,
     RuleClassifier,
     aggregate_decisions,
     load_shell_rules,
@@ -90,6 +91,12 @@ _VAR_BINDING_COMMANDS = {
 # Prefixes that run the next word as the command (`builtin unset X`,
 # `time read X`); their own options are skipped.
 _VAR_PREFIX_COMMANDS = {"builtin", "command", "time"}
+# A backslash escape in an unquoted word that bash turns into the plain
+# character. Only characters no later stage reads as syntax: `\~`, `\$`,
+# `\*` and the like keep their backslash, since without it they would look
+# like a home directory, a variable or a glob that bash never expands.
+_WORD_ESCAPE_RE = re.compile(r"\\([A-Za-z0-9_./:=+@%\n-])")
+_WORD_CONTINUATION_RE = re.compile(rb"(?:\\\n)+")
 _PLAIN_WORD_RE = re.compile(r"^[A-Za-z0-9_%./:=+,@-]*$")
 _MAX_VAR_VALUES = 16
 _MAX_VAR_DEPTH = 8
@@ -572,7 +579,15 @@ class GrammarClassifier:
     # --- Command classification ---
 
     def _classify_command_node(self, node, src, _depth):
-        result = self._classify_command_words(node, src, _depth)
+        split = []
+        argv = self._argv_from_command(node, src, split)
+        token = SPLIT_WORDS.set(frozenset(
+            self._resolve_arg(a, node.start_byte)
+            for a, s in zip(argv, split) if s))
+        try:
+            result = self._classify_command_words(node, src, _depth)
+        finally:
+            SPLIT_WORDS.reset(token)
         # Bash expands `r{m,} -rf d` to `rm -rf d` before it looks for a
         # command, so the words judged above are not the words that run.
         # Nothing here expands them: the line asks, and a stronger verdict
@@ -991,13 +1006,50 @@ class GrammarClassifier:
 
     # --- Argv reconstruction ---
 
-    def _argv_from_command(self, command_node, src):
+    _SPLITTING_NODES = ("simple_expansion", "expansion",
+                        "command_substitution")
+
+    def _may_split(self, node, src):
+        """True when bash may make several words of this one: it holds an
+        expansion outside quotes, whose value is split into fields, or a
+        quoted one that names all positional parameters or all elements
+        of an array (`"$@"`, `"${a[@]}"`), which gives a word for each."""
+        if node.type == "command_name":
+            return any(self._may_split(c, src) for c in node.children)
+        if node.type in self._SPLITTING_NODES:
+            return True
+        if node.type == "string":
+            return any(c.type in ("simple_expansion", "expansion")
+                       and "@" in self._slice(c, src)
+                       for c in node.children)
+        return node.type == "concatenation" and any(
+            self._may_split(c, src) for c in node.children)
+
+    def _argv_from_command(self, command_node, src, split=None):
+        """The command's words. With `split`, a list, it gets one flag per
+        word: whether bash may split that word into several."""
         argv = []
+        prev = None
         for c in command_node.children:
             if c.type == "variable_assignment":
                 # Pre-command env assignment, e.g. `FOO=bar baz`. Skip.
+                prev = None
                 continue
-            argv.append(self._node_text(c, src))
+            text = self._node_text(c, src)
+            # A backslash-newline with no space on either side continues
+            # the word: bash runs `r\<newline>m` as `rm`. The grammar ends
+            # the word there and starts another.
+            if prev is not None and argv \
+                    and _WORD_CONTINUATION_RE.fullmatch(
+                        src[prev.end_byte:c.start_byte]):
+                argv[-1] += text
+                if split is not None:
+                    split[-1] = split[-1] or self._may_split(c, src)
+            else:
+                argv.append(text)
+                if split is not None:
+                    split.append(self._may_split(c, src))
+            prev = c
         return argv
 
     def _node_text(self, node, src):
@@ -1023,7 +1075,15 @@ class GrammarClassifier:
             if len(node.children) == 1:
                 return self._node_text(node.children[0], src)
             return self._slice(node, src)
-        # word, number, simple_expansion, expansion, escape_sequence,
+        if t == "word":
+            # Outside quotes bash drops a backslash and keeps the character
+            # after it (`r\m` runs `rm`), and drops a backslash-newline
+            # whole. Left in, the escape kept a name off every rule. See
+            # `_WORD_ESCAPE_RE` for the escapes that are left alone.
+            return _WORD_ESCAPE_RE.sub(
+                lambda m: "" if m.group(1) == "\n" else m.group(1),
+                self._slice(node, src))
+        # number, simple_expansion, expansion, escape_sequence,
         # variable_name, etc.: surface text.
         return self._slice(node, src)
 

@@ -44,6 +44,24 @@ DECISION_DENY = "deny"
 # not "this mutates". Only a `deny` found on the same line outranks it.
 DECISION_REJECT = "reject"
 
+# A command name that bash computes before it runs anything: an expansion
+# (`$X`, `${X}`, `$"..."`), a backtick substitution, or a glob (`r?`, `r*`,
+# `[r]m`). A lone `[` is the test command.
+_NONLITERAL_NAME_RE = re.compile(r"[$`*?]|\[.+\]")
+
+
+def _last_component(word):
+    """`word` after its last `/` that is outside a `${...}`."""
+    depth, start = 0, 0
+    for i, ch in enumerate(word):
+        if ch == "{" and i and word[i - 1] == "$":
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+        elif ch == "/" and not depth:
+            start = i + 1
+    return word[start:]
+
 SUBSTITUTION_PLACEHOLDER = "__YOLT_SUB__"
 
 # The directories a relative write target may be relative to, set by the
@@ -52,6 +70,12 @@ SUBSTITUTION_PLACEHOLDER = "__YOLT_SUB__"
 # relative target is then matched as written).
 CWD_UNRESOLVED = "unresolved"
 WRITE_CWDS = contextvars.ContextVar("yolt_write_cwds", default=None)
+
+# Words of the command being classified that hold an expansion outside
+# quotes, as the grammar walker reads them. Bash splits such a value into
+# fields, so in `$X/bin/y` the first word of `$X` can be the program and
+# `/bin/y` an argument. A quoted expansion (`"$X"/bin/y`) stays one word.
+SPLIT_WORDS = contextvars.ContextVar("yolt_split_words", default=frozenset())
 
 # Reason marker for an inline `python3 -c` script the static analyzer could
 # not parse. A parse bail is not evidence of a destructive call, so
@@ -1352,11 +1376,26 @@ class RuleClassifier:
         if not tokens:
             return (DECISION_SAFE, "empty")
 
-        if all(t == SUBSTITUTION_PLACEHOLDER for t in tokens):
-            return (DECISION_SAFE, "only substitution result (classified separately)")
-
         cmd_name = os.path.basename(tokens[0])
         cmd_args = tokens[1:]
+
+        # Which program runs is decided by a value this cannot read: a
+        # variable, a substitution's output, a glob match. No rule can be
+        # looked up for it, and "no rule" would be silence in the hook, so
+        # it asks. Only the last path component counts when the word
+        # cannot split: `"$DIR"/rm` and `"$VENV/bin/python"` name their
+        # program in plain text.
+        # A `/` inside `${...}` is part of the expansion, not a path
+        # separator: `${X:-/bin/rm}` has no plain last component. Nor has
+        # a word bash may split: its last component may be an argument.
+        spelled = tokens[0] if tokens[0] in SPLIT_WORDS.get() \
+            else _last_component(tokens[0])
+        if _NONLITERAL_NAME_RE.search(spelled) \
+                or SUBSTITUTION_PLACEHOLDER in spelled:
+            return (DECISION_UNSAFE,
+                    "command name is not literal: {}. Write the program's "
+                    "name out".format(
+                        spelled.replace(SUBSTITUTION_PLACEHOLDER, "$(...)")))
 
         if cmd_name in self.shell_builtins_safe:
             return (DECISION_SAFE, "builtin: {}".format(cmd_name))
