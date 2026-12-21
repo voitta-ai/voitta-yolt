@@ -494,3 +494,9 @@
 {"cmd": "\"$HOME/bin/x\"", "min": "unknown", "note": "3.4.0: a quoted variable directory with a plain program name is not asked about", "max": "unknown"}
 {"cmd": "\"${DIR}\"/run.sh", "min": "unknown", "note": "3.4.0: the same with braces", "max": "unknown"}
 {"cmd": "ls $DIR/file", "min": "unknown", "note": "3.4.0: an unquoted expansion in an argument is not a command name", "max": "unknown"}
+{"cmd": "set -- printf \"%s\\n\" marker; \"$@/bin/echo\" hello", "min": "unsafe", "note": "3.4.0: a quoted \"$@\" gives a word per positional parameter, so the first one is the program"}
+{"cmd": "\"${@}/bin/echo\" hello", "min": "unsafe", "note": "3.4.0: the same with braces"}
+{"cmd": "\"${a[@]}/bin/echo\" hello", "min": "unsafe", "note": "3.4.0: a quoted array expansion gives a word per element"}
+{"cmd": "env \"$@/bin/echo\" hello", "min": "unsafe", "note": "3.4.0: a quoted \"$@\" before a path, through env"}
+{"cmd": "\"$*/bin/echo\" hello", "min": "unknown", "note": "3.4.0: a quoted \"$*\" is one word, so the program name is plain", "max": "unknown"}
+{"cmd": "\"${a[0]}/bin/x\"", "min": "unknown", "note": "3.4.0: a quoted single array element is one word", "max": "unknown"}

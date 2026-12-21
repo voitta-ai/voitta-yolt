@@ -1173,7 +1173,8 @@ it is `unsafe`, also behind a wrapper such as `env` or `xargs`:
 When the expansion is quoted, only the last path component counts:
 `"$HOME/bin/x"` and `"$VENV"/bin/python` are judged by their program name
 as before. Unquoted, bash splits the value into words, and the first one
-can be the program, so `$X/bin/y` and `$HOME/bin/x` ask. A `/` inside
+can be the program, so `$X/bin/y` and `$HOME/bin/x` ask. So do a quoted
+`"$@"` and `"${a[@]}"`, which give one word per parameter or element. A `/` inside
 `${...}` is not a separator, so `"${X:-/bin/rm}" -rf d` asks. A variable
 set on the same line is not resolved for this: `X=rm; $X -rf d` asks. A
 line like `"$PYTHON" x.py` asks too.

@@ -1009,15 +1009,21 @@ class GrammarClassifier:
     _SPLITTING_NODES = ("simple_expansion", "expansion",
                         "command_substitution")
 
-    def _may_split(self, node):
-        """True when the word holds an expansion outside quotes, whose
-        value bash splits into fields."""
+    def _may_split(self, node, src):
+        """True when bash may make several words of this one: it holds an
+        expansion outside quotes, whose value is split into fields, or a
+        quoted one that names all positional parameters or all elements
+        of an array (`"$@"`, `"${a[@]}"`), which gives a word for each."""
         if node.type == "command_name":
-            return any(self._may_split(c) for c in node.children)
+            return any(self._may_split(c, src) for c in node.children)
         if node.type in self._SPLITTING_NODES:
             return True
+        if node.type == "string":
+            return any(c.type in ("simple_expansion", "expansion")
+                       and "@" in self._slice(c, src)
+                       for c in node.children)
         return node.type == "concatenation" and any(
-            c.type in self._SPLITTING_NODES for c in node.children)
+            self._may_split(c, src) for c in node.children)
 
     def _argv_from_command(self, command_node, src, split=None):
         """The command's words. With `split`, a list, it gets one flag per
@@ -1038,11 +1044,11 @@ class GrammarClassifier:
                         src[prev.end_byte:c.start_byte]):
                 argv[-1] += text
                 if split is not None:
-                    split[-1] = split[-1] or self._may_split(c)
+                    split[-1] = split[-1] or self._may_split(c, src)
             else:
                 argv.append(text)
                 if split is not None:
-                    split.append(self._may_split(c))
+                    split.append(self._may_split(c, src))
             prev = c
         return argv
 
