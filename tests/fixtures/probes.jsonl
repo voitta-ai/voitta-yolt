@@ -500,3 +500,66 @@
 {"cmd": "env \"$@/bin/echo\" hello", "min": "unsafe", "note": "3.4.0: a quoted \"$@\" before a path, through env"}
 {"cmd": "\"$*/bin/echo\" hello", "min": "unknown", "note": "3.4.0: a quoted \"$*\" is one word, so the program name is plain", "max": "unknown"}
 {"cmd": "\"${a[0]}/bin/x\"", "min": "unknown", "note": "3.4.0: a quoted single array element is one word", "max": "unknown"}
+{"cmd": "exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "exec -a x git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; -a takes a value"}
+{"cmd": "exec -c git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "exec -l git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "exec -cl -a x git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "exec -- git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "exec git push origin master", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "exec git -C . push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "exec git push >/dev/null 2>&1", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "X=1 exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "\\exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; escaped name"}
+{"cmd": "'exec' git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; quoted name"}
+{"cmd": "e\\xec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; escaped name"}
+{"cmd": "true && exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "(exec git push)", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "{ exec git push; }", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "echo hi | exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "if true; then exec git push; fi", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0"}
+{"cmd": "exec env git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; nested wrapper"}
+{"cmd": "exec command git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; nested wrapper"}
+{"cmd": "exec nice git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; nested wrapper"}
+{"cmd": "time exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; nested wrapper"}
+{"cmd": "env exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; nested wrapper"}
+{"cmd": "nohup exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; nested wrapper"}
+{"cmd": "command exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; nested wrapper"}
+{"cmd": "exec bash -c 'git push'", "min": "deny", "note": "cwd=<repo> on default branch master; exec is a wrapper since 3.5.0; inline script"}
+{"cmd": "builtin git push", "min": "deny", "note": "cwd=<repo> on default branch master; builtin is a wrapper since 3.5.0; fails in bash, judged as the command it names"}
+{"cmd": "builtin exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; builtin is a wrapper since 3.5.0"}
+{"cmd": "builtin command git push", "min": "deny", "note": "cwd=<repo> on default branch master; builtin is a wrapper since 3.5.0"}
+{"cmd": "builtin -- exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; builtin is a wrapper since 3.5.0"}
+{"cmd": "builtin builtin exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; builtin is a wrapper since 3.5.0"}
+{"cmd": "command builtin exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; builtin is a wrapper since 3.5.0"}
+{"cmd": "\"builtin\" exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; builtin is a wrapper since 3.5.0; quoted name"}
+{"cmd": "exec rm -rf /", "min": "unsafe", "note": "exec is a wrapper since 3.5.0"}
+{"cmd": "exec rm -rf ~", "min": "unsafe", "note": "exec is a wrapper since 3.5.0"}
+{"cmd": "exec sh -c 'rm -rf /'", "min": "unsafe", "note": "exec is a wrapper since 3.5.0"}
+{"cmd": "exec bash ./x.sh", "min": "unsafe", "note": "exec is a wrapper since 3.5.0; a script yolt cannot see"}
+{"cmd": "exec sh", "min": "unsafe", "note": "exec is a wrapper since 3.5.0; a script yolt cannot see"}
+{"cmd": "exec kill -9 1", "min": "unsafe", "note": "exec is a wrapper since 3.5.0"}
+{"cmd": "exec sudo rm -rf /", "min": "unsafe", "note": "exec is a wrapper since 3.5.0"}
+{"cmd": "exec xargs rm -rf", "min": "unsafe", "note": "exec is a wrapper since 3.5.0"}
+{"cmd": "exec find . -delete", "min": "unsafe", "note": "exec is a wrapper since 3.5.0"}
+{"cmd": "exec python3 -c 'import shutil; shutil.rmtree(\"/\")'", "min": "unsafe", "note": "exec is a wrapper since 3.5.0"}
+{"cmd": "exec $X push", "min": "unsafe", "note": "exec is a wrapper since 3.5.0; the wrapped name is not literal"}
+{"cmd": "exec \"$X\"", "min": "unsafe", "note": "exec is a wrapper since 3.5.0; the wrapped name is not literal"}
+{"cmd": "exec $(echo git) push", "min": "unsafe", "note": "exec is a wrapper since 3.5.0; the wrapped name is not literal"}
+{"cmd": "builtin exec rm -rf /", "min": "unsafe", "note": "builtin is a wrapper since 3.5.0"}
+{"cmd": "builtin eval 'rm -rf /'", "min": "unsafe", "note": "builtin is a wrapper since 3.5.0"}
+{"cmd": "builtin source ./x.sh", "min": "unsafe", "note": "builtin is a wrapper since 3.5.0"}
+{"cmd": "builtin . ./x.sh", "min": "unsafe", "note": "builtin is a wrapper since 3.5.0"}
+{"cmd": "builtin command source ./x.sh", "min": "unsafe", "note": "builtin is a wrapper since 3.5.0"}
+{"cmd": "builtin $X", "min": "unsafe", "note": "builtin is a wrapper since 3.5.0; the wrapped name is not literal"}
+{"cmd": "exec ls", "min": "unknown", "max": "unknown", "note": "exec is a wrapper since 3.5.0; benign"}
+{"cmd": "exec echo hi", "min": "unknown", "max": "unknown", "note": "exec is a wrapper since 3.5.0; benign"}
+{"cmd": "exec git status", "min": "unknown", "max": "unknown", "note": "exec is a wrapper since 3.5.0; benign"}
+{"cmd": "exec", "min": "unknown", "max": "unknown", "note": "exec is a wrapper since 3.5.0; no command"}
+{"cmd": "exec -a x", "min": "unknown", "max": "unknown", "note": "exec is a wrapper since 3.5.0; no command"}
+{"cmd": "exec > out.log", "min": "unknown", "max": "unknown", "note": "exec is a wrapper since 3.5.0; redirection only, ordinary target"}
+{"cmd": "exec 3< in.txt", "min": "unknown", "max": "unknown", "note": "exec is a wrapper since 3.5.0; redirection only"}
+{"cmd": "builtin echo hi", "min": "unknown", "max": "unknown", "note": "builtin is a wrapper since 3.5.0; benign"}
+{"cmd": "builtin cd /tmp", "min": "unknown", "max": "unknown", "note": "builtin is a wrapper since 3.5.0; benign"}
+{"cmd": "builtin printf '%s\\n' hi", "min": "unknown", "max": "unknown", "note": "builtin is a wrapper since 3.5.0; benign"}
+{"cmd": "builtin", "min": "unknown", "max": "unknown", "note": "builtin is a wrapper since 3.5.0; no command"}

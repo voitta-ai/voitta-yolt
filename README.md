@@ -217,7 +217,7 @@ consults the `safe_modules` / `unsafe_modules` / `nested_modules` lists
 in `rules/shell.json#interpreters.python3` (so e.g. `python3 -m pip list`
 is safe but `python3 -m pip install` is unsafe); known CLIs use their
 `rules/shell.json` spec; wrappers (`time`, `xargs`, `timeout`, `env`,
-`nice`, `watch`, ...) re-classify the wrapped command; anything else →
+`nice`, `watch`, `command`, `builtin`, `exec`, ...) re-classify the wrapped command; anything else →
 unknown.
 
 ## Tools other than Bash
@@ -640,7 +640,7 @@ Example decisions:
 | `aws iam attach-role-policy ...` | ask |
 | `aws iam list-users` / `aws s3 cp a b` / `aws ec2 terminate-instances` | silent (delegated) |
 | `eval "$CMD"` / `sudo rm -rf /` | ask |
-| `echo a \| xargs rm` / `timeout 5 rm x` / `nohup rm x` | ask (the wrapper is unwrapped first) |
+| `echo a \| xargs rm` / `timeout 5 rm x` / `nohup rm x` / `exec rm x` / `builtin exec rm x` | ask (the wrapper is unwrapped first) |
 | `kill -9 1234` / `pkill -f node` | ask |
 | `find . -delete` / `find . -exec rm {} +` | ask |
 | `find . -name '*.py'` | silent (delegated) |
