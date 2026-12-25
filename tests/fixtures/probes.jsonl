@@ -654,3 +654,12 @@
 {"cmd": "2>/tmp/sudo ls", "min": "unknown", "max": "unknown", "note": "3.6.0: loosened on purpose, the redirect's target is not the program"}
 {"cmd": ">/tmp/git push", "min": "unknown", "max": "unknown", "note": "3.6.0: loosened on purpose, the redirect's target is not the program"}
 {"cmd": "cd ~ && echo x >&1\\\n/../.bashrc", "min": "unsafe", "note": "3.6.0: the redirect's target runs over a backslash-newline"}
+{"cmd": ">/dev/null>&2 echo ok", "min": "unknown", "max": "unknown", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">/tmp/x</dev/null ls", "min": "unknown", "max": "unknown", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">/tmp/x<<<y ls", "min": "unknown", "max": "unknown", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">/tmp/x\\\n>/tmp/y ls", "min": "unknown", "max": "unknown", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">/tmp/x>~/.bashrc ls", "min": "unsafe", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">~/.bash\\\nrc>/tmp/x ls", "min": "unsafe", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": "cd ~ && >/tmp/a>&1\\\n/../.bashrc ls", "min": "unsafe", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">a>b git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": "git >a>&2 push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: adjacent redirects, a redirect operator ends the target"}

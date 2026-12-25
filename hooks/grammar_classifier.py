@@ -1124,7 +1124,9 @@ class GrammarClassifier:
             siblings = node.parent.children
             rest = rest + siblings[siblings.index(node) + 1:]
         for c in rest:
-            if not self._glued(src, end, c.start_byte):
+            # A redirect operator ends the word: `>a>b ls` has two targets.
+            if c.type in _REDIRECT_NODES \
+                    or not self._glued(src, end, c.start_byte):
                 break
             end = c.end_byte
         return end
