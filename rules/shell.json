@@ -574,6 +574,14 @@
       "default": "delegate_to_argument",
       "_note": "Recursion, not classification: 'command X' runs X with functions bypassed. 'command -v'/'-V' only look a name up and are handled before delegation."
     },
+    "builtin": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: 'builtin X' runs the shell builtin X, and builtins such as exec, command, eval and source run other things. The word after it is classified as a command whether or not it names a builtin; 'builtin git push' fails in bash and is still judged as 'git push'."
+    },
+    "exec": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: 'exec X' replaces the shell with X, after its flags (-c, -l, -a name). With no command it only applies its redirections, which the write-target rules judge."
+    },
     "nohup": {
       "default": "delegate_to_argument",
       "_note": "Recursion, not classification: it runs the command after it, detached. Deleting this entry would not delegate what it wraps -- it would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
@@ -654,7 +662,7 @@
       ]
     }
   },
-  "_commands_note": "The non-delegable list. Entries fall in seven categories: irreversible-fs, history-rewrite, credential-shape, infra-destroy, opaque-execution, process-kill, irrevocable-remote, agent-steering-write -- plus the command-wrapper plumbing (env, xargs, timeout, nohup, nice, ionice, parallel, time, watch), which is recursion rather than classification and must survive so a wrapper cannot be used to route around the list.",
+  "_commands_note": "The non-delegable list. Entries fall in seven categories: irreversible-fs, history-rewrite, credential-shape, infra-destroy, opaque-execution, process-kill, irrevocable-remote, agent-steering-write -- plus the command-wrapper plumbing (env, xargs, timeout, nohup, nice, ionice, parallel, time, watch, command, builtin, exec), which is recursion rather than classification and must survive so a wrapper cannot be used to route around the list.",
   "_default_branch_allow_repos_note": "Repos whose default branch an agent session may push to with an ask instead of a refusal. Each entry is 'owner/name', matched case-insensitively against the push remote's URL (https, ssh or scp-style), resolved from the push's remote argument or, with none, from branch.<b>.pushRemote, remote.pushDefault, branch.<b>.remote, then 'origin'; 'git -C <path>' is followed. Directory names and local paths are never matched, so a clone elsewhere is still covered. A match suppresses only the default_branch_target predicate: the command stays 'unsafe', so the operator is still asked for every push, and shared_history still refuses a force-push over someone else's commits. Any probe failure means no match, so the refusal stands. A top-level list on purpose: an override replaces it wholesale, which is the intended edit, whereas an override of policies.git would replace the whole git policy (enabled flag and shared_history included) because overrides merge one level deep. Ships empty. Set it in ~/.claude/yolt/shell.json, which is itself an unsafe write target so a session cannot extend it. Issue #161.",
   "default_branch_allow_repos": []
 }
