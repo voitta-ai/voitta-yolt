@@ -97,6 +97,11 @@ _VAR_PREFIX_COMMANDS = {"builtin", "command", "time"}
 # like a home directory, a variable or a glob that bash never expands.
 _WORD_ESCAPE_RE = re.compile(r"\\([A-Za-z0-9_./:=+@%\n-])")
 _WORD_CONTINUATION_RE = re.compile(rb"(?:\\\n)+")
+# `{fd}` right before a redirect names the variable that gets the descriptor.
+_FD_VARIABLE_RE = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\}")
+# The rest of a redirect target that can be appended as it is written.
+_TARGET_REST_RE = re.compile(r"[A-Za-z0-9_%./:=+,@$-]*")
+_REDIRECT_NODES = ("file_redirect", "heredoc_redirect", "herestring_redirect")
 _PLAIN_WORD_RE = re.compile(r"^[A-Za-z0-9_%./:=+,@-]*$")
 _MAX_VAR_VALUES = 16
 _MAX_VAR_DEPTH = 8
@@ -375,6 +380,7 @@ class GrammarClassifier:
         t = node.type
 
         if t == "command":
+            self._walk_leading_redirects(node, src, decisions, _depth)
             d, r = self._classify_command_node(node, src, _depth)
             decisions.append((d, r))
             return
@@ -417,9 +423,90 @@ class GrammarClassifier:
         # so taking them in now is safe for every shape.
         for cd in self._cd_commands(node):
             self._track_write_cwds(self._argv_from_command(cd, src))
+        self._judge_write_redirects(self._file_redirects(node), src, decisions)
+
+        # Words after a redirect belong to the command it follows. When that
+        # is not a simple command (`export > f X=1`) nothing below reads
+        # them, so the line asks.
+        if self._tail_command(node) is None and any(
+                self._words_after_redirect(c, src)
+                for c in node.children if c.type in _REDIRECT_NODES):
+            decisions.append((
+                DECISION_UNSAFE,
+                "words after a redirect that yolt cannot attach to a "
+                "command. Write the redirect last"))
+
+        cmd_node = self._first_child(node, "command")
+        heredoc_node = self._first_child(node, "heredoc_redirect")
+        # The grammar hangs a heredoc that follows an `&&`/`||` list on the
+        # whole list (`cd d && python3 - <<EOF`); bash feeds it to the last
+        # command. Without this the Python body was never analyzed. A shell
+        # in that position is left alone: it stays "reads its script from
+        # stdin", which asks.
+        list_node = self._first_child(node, "list")
+        list_tail = None
+        if cmd_node is None and list_node is not None \
+                and list_node.named_children[-1].type == "command":
+            list_tail = list_node.named_children[-1]
+        if cmd_node is not None and heredoc_node is not None:
+            argv = self._argv_from_command(cmd_node, src)
+            if argv and os.path.basename(argv[0]) in _BASH_INTERPRETERS:
+                script = self._heredoc_script(heredoc_node, src)
+                if script is not None:
+                    self._stdin_scripts[cmd_node.start_byte] = script
+        py_node = cmd_node if cmd_node is not None else list_tail
+        if py_node is not None and heredoc_node is not None:
+            argv = self._argv_from_command(py_node, src)
+            # `-c`, `-m` or a script names the program, so the heredoc is
+            # its input. In the list form the body is then left alone and
+            # the command is judged like any other; the plain form keeps
+            # judging both, as it always has.
+            if py_node is list_tail and self._python_names_program(argv):
+                argv = None
+            if argv and os.path.basename(argv[0]) in _PYTHON_INTERPRETERS:
+                body = self._heredoc_body(heredoc_node, src)
+                if body is not None:
+                    decisions.append(self._classify_python(
+                        body, "{} <<heredoc".format(argv[0]),
+                    ))
+                    # Only a bare `python3` or `python3 -` reads its program
+                    # from the heredoc. With anything else on the command
+                    # line (`-c`, `-m`, a script, a substitution) the
+                    # heredoc may be data, and the command is judged too.
+                    stdin_source = argv[1:] in ([], ["-"])
+                    if py_node is list_tail:
+                        # The commands in front of it in the list still run.
+                        for c in list_node.children:
+                            if c != list_tail or not stdin_source:
+                                self._walk(c, src, decisions, _depth)
+                            else:
+                                self._walk_leading_redirects(
+                                    c, src, decisions, _depth)
+                        return
+                    if stdin_source:
+                        # Don't double-classify the bare argv.
+                        self._walk_leading_redirects(
+                            cmd_node, src, decisions, _depth)
+                        return
+
+        for c in node.children:
+            if c.type in ("file_redirect", "heredoc_redirect"):
+                continue
+            self._walk(c, src, decisions, _depth)
+
+    def _walk_leading_redirects(self, node, src, decisions, _depth):
+        """Judge the redirects written in front of a command's name
+        (`> f cmd`), which the grammar puts inside the command."""
+        redirects = [c for c in node.children if c.type == "file_redirect"]
+        for c in redirects:
+            self._collect_substitutions(c, src, decisions, _depth + 1)
+        self._judge_write_redirects(redirects, src, decisions)
+
+    def _judge_write_redirects(self, redirects, src, decisions):
+        """Append the decisions the redirects' write targets call for."""
         write_targets = []
         unresolved_target = None
-        for c in self._file_redirects(node):
+        for c in redirects:
             t = self._redirect_write_target(c, src)
             if t is UNEXTRACTABLE_WRITE_TARGET:
                 unresolved_target = self._slice(c.children[-1], src)
@@ -491,60 +578,6 @@ class GrammarClassifier:
             # redirect second. Aggregation already ranks unsafe above unknown,
             # so falling through yields the stricter of the two rather than
             # whichever was noticed first.
-        # All write targets safe (or none): fall through and classify the
-        # command itself.
-
-        cmd_node = self._first_child(node, "command")
-        heredoc_node = self._first_child(node, "heredoc_redirect")
-        # The grammar hangs a heredoc that follows an `&&`/`||` list on the
-        # whole list (`cd d && python3 - <<EOF`); bash feeds it to the last
-        # command. Without this the Python body was never analyzed. A shell
-        # in that position is left alone: it stays "reads its script from
-        # stdin", which asks.
-        list_node = self._first_child(node, "list")
-        list_tail = None
-        if cmd_node is None and list_node is not None \
-                and list_node.named_children[-1].type == "command":
-            list_tail = list_node.named_children[-1]
-        if cmd_node is not None and heredoc_node is not None:
-            argv = self._argv_from_command(cmd_node, src)
-            if argv and os.path.basename(argv[0]) in _BASH_INTERPRETERS:
-                script = self._heredoc_script(heredoc_node, src)
-                if script is not None:
-                    self._stdin_scripts[cmd_node.start_byte] = script
-        py_node = cmd_node if cmd_node is not None else list_tail
-        if py_node is not None and heredoc_node is not None:
-            argv = self._argv_from_command(py_node, src)
-            # `-c`, `-m` or a script names the program, so the heredoc is
-            # its input. In the list form the body is then left alone and
-            # the command is judged like any other; the plain form keeps
-            # judging both, as it always has.
-            if py_node is list_tail and self._python_names_program(argv):
-                argv = None
-            if argv and os.path.basename(argv[0]) in _PYTHON_INTERPRETERS:
-                body = self._heredoc_body(heredoc_node, src)
-                if body is not None:
-                    decisions.append(self._classify_python(
-                        body, "{} <<heredoc".format(argv[0]),
-                    ))
-                    # Only a bare `python3` or `python3 -` reads its program
-                    # from the heredoc. With anything else on the command
-                    # line (`-c`, `-m`, a script, a substitution) the
-                    # heredoc may be data, and the command is judged too.
-                    stdin_source = argv[1:] in ([], ["-"])
-                    if py_node is list_tail:
-                        # The commands in front of it in the list still run.
-                        for c in list_node.children:
-                            if c != list_tail or not stdin_source:
-                                self._walk(c, src, decisions, _depth)
-                        return
-                    if stdin_source:
-                        return  # Don't double-classify the bare argv.
-
-        for c in node.children:
-            if c.type in ("file_redirect", "heredoc_redirect"):
-                continue
-            self._walk(c, src, decisions, _depth)
 
     @staticmethod
     def _python_names_program(argv):
@@ -612,7 +645,7 @@ class GrammarClassifier:
         A quoted or escaped brace is not a word of its own, so it is never
         counted."""
         words = []
-        for c in command_node.children:
+        for c in self._command_words(command_node, src):
             words.extend(c.children if c.type == "command_name" else [c])
         for w in words:
             if w.type == "brace_expression":
@@ -664,8 +697,10 @@ class GrammarClassifier:
         # argument nodes separately so destructive substitutions can't
         # smuggle past as opaque placeholders.
         sub_decisions = []
+        # `_walk` has already done the redirects in front of the name.
         for c in node.children:
-            self._collect_substitutions(c, src, sub_decisions, _depth + 1)
+            if c.type != "file_redirect":
+                self._collect_substitutions(c, src, sub_decisions, _depth + 1)
 
         if cmd_name in _BASH_INTERPRETERS:
             return aggregate_decisions(
@@ -851,7 +886,8 @@ class GrammarClassifier:
                 if reader is not None:
                     self._stdin_scripts[reader.start_byte] = script
         for c in node.children:
-            if c.type == "file_redirect":
+            if c.type == "file_redirect" or c in node.children_by_field_name(
+                    "argument"):
                 self._collect_substitutions(c, src, decisions, _depth + 1)
             elif c.type == "heredoc_body":
                 if quoted:
@@ -1025,12 +1061,124 @@ class GrammarClassifier:
         return node.type == "concatenation" and any(
             self._may_split(c, src) for c in node.children)
 
+    # What a redirect may hang on while the words after it still belong to
+    # the last simple command inside.
+    _TAIL_PARENTS = ("redirected_statement", "list", "pipeline",
+                     "negated_command")
+
+    @staticmethod
+    def _tail_child(node):
+        """The last part of a statement, leaving out its redirects."""
+        parts = [c for c in node.named_children
+                 if c.type not in _REDIRECT_NODES and c.type != "comment"]
+        return parts[-1] if parts else None
+
+    def _tail_command(self, node):
+        """The simple command a redirect on `node` follows, or None."""
+        while node is not None and node.type in self._TAIL_PARENTS:
+            node = self._tail_child(node)
+        return node if node is not None and node.type == "command" else None
+
+    @staticmethod
+    def _glued(src, start, end):
+        """True when nothing, or only backslash-newlines, separates two
+        nodes: bash reads them as one word."""
+        return start == end or bool(
+            _WORD_CONTINUATION_RE.fullmatch(src[start:end]))
+
+    def _words_after_redirect(self, node, src):
+        """The command's words the grammar put inside this redirect.
+
+        Bash allows a redirect anywhere among a command's words. In
+        `git 2> f push` the grammar makes `push` a second destination of
+        the redirect, and in `git <<EOF push` an argument of the heredoc."""
+        words = []
+        if node.type == "heredoc_redirect":
+            arguments = node.children_by_field_name("argument")
+            for c in node.children:
+                if c.type == "file_redirect":
+                    words += self._words_after_redirect(c, src)
+                elif c in arguments:
+                    words.append(c)
+        elif node.type == "file_redirect":
+            end = self._redirect_target_end(node, src)
+            words = [c for c in node.children_by_field_name("destination")
+                     if c.start_byte >= end]
+        return words
+
+    def _redirect_target_end(self, node, src):
+        """The byte where a file redirect's target ends. The grammar may
+        split the target and take the rest for another word: at a
+        backslash-newline, or in `> a-$t.txt`. What touches the target is
+        still the target."""
+        rest = node.children_by_field_name("destination")
+        closing = [c for c in node.children if c.type in (">&-", "<&-")]
+        if closing:
+            end = closing[0].end_byte
+        elif rest:
+            end = rest[0].end_byte
+            rest = rest[1:]
+        else:
+            return node.end_byte
+        if node.parent is not None and node.parent.type == "command":
+            siblings = node.parent.children
+            rest = rest + siblings[siblings.index(node) + 1:]
+        for c in rest:
+            # A redirect operator ends the word: `>a>b ls` has two targets.
+            if c.type in _REDIRECT_NODES \
+                    or not self._glued(src, end, c.start_byte):
+                break
+            end = c.end_byte
+        return end
+
+    def _trailing_words(self, command_node, src):
+        """The words from the redirects that follow a command, which the
+        grammar hangs on the statement around it."""
+        words = []
+        node, parent = command_node, command_node.parent
+        while parent is not None and parent.type in self._TAIL_PARENTS \
+                and self._tail_child(parent) == node:
+            if parent.type == "redirected_statement":
+                for c in parent.children:
+                    if c.type in _REDIRECT_NODES:
+                        words += self._words_after_redirect(c, src)
+            node, parent = parent, parent.parent
+        return words
+
+    def _command_words(self, command_node, src):
+        """The nodes of a command's words as bash has them, assignments in
+        front included and redirects left out."""
+        words = []
+        end = 0
+        for c in command_node.children:
+            if c.type == "file_redirect":
+                end = self._redirect_target_end(c, src)
+            elif c.type == "herestring_redirect":
+                end = c.end_byte
+            elif c.start_byte >= end:
+                # A word that touches a herestring is part of it.
+                if end and self._glued(src, end, c.start_byte):
+                    end = c.end_byte
+                    continue
+                words.append(c)
+        words += self._trailing_words(command_node, src)
+        return [w for w in words if not self._is_fd_variable(w, src)]
+
+    @staticmethod
+    def _is_fd_variable(node, src):
+        """True for the `{fd}` of `{fd}> f`, which is no word of the
+        command: bash stores the descriptor it opens in that variable."""
+        return src[node.end_byte:node.end_byte + 1] in (b"<", b">") \
+            and _FD_VARIABLE_RE.fullmatch(
+                src[node.start_byte:node.end_byte].decode("utf-8", "replace")
+            ) is not None
+
     def _argv_from_command(self, command_node, src, split=None):
         """The command's words. With `split`, a list, it gets one flag per
         word: whether bash may split that word into several."""
         argv = []
         prev = None
-        for c in command_node.children:
+        for c in self._command_words(command_node, src):
             if c.type == "variable_assignment":
                 # Pre-command env assignment, e.g. `FOO=bar baz`. Skip.
                 prev = None
@@ -1038,10 +1186,10 @@ class GrammarClassifier:
             text = self._node_text(c, src)
             # A backslash-newline with no space on either side continues
             # the word: bash runs `r\<newline>m` as `rm`. The grammar ends
-            # the word there and starts another.
-            if prev is not None and argv \
-                    and _WORD_CONTINUATION_RE.fullmatch(
-                        src[prev.end_byte:c.start_byte]):
+            # the word there and starts another. It also splits some words
+            # in two with nothing between them (`a-$t.txt`).
+            if prev is not None and argv and self._glued(
+                    src, prev.end_byte, c.start_byte):
                 argv[-1] += text
                 if split is not None:
                     split[-1] = split[-1] or self._may_split(c, src)
@@ -1156,14 +1304,22 @@ class GrammarClassifier:
         target's tier (unsafe / safe / unknown); this only extracts it."""
         op = None
         target = None
+        rest = None
+        first = redirect_node.child_by_field_name("destination")
+        if first is not None:
+            rest = src[first.end_byte:self._redirect_target_end(
+                redirect_node, src)].decode("utf-8", "replace")
         for c in redirect_node.children:
             if c.type in _WRITE_REDIR_OPS:
                 op = c.type
             elif target is not None:
                 continue
             elif c.type == "number" and op == ">&":
-                # `>&2`, `2>&1`: duplicates a descriptor, writes no file.
-                return None
+                # `>&2`, `2>&1`: duplicates a descriptor, writes no file,
+                # unless the grammar cut a file name after its digits.
+                if re.fullmatch(r"[0-9]*", (rest or "").replace("\\\n", "")):
+                    return None
+                target = self._slice(c, src)
             elif c.type == "word":
                 target = self._slice(c, src)
             elif c.type == "concatenation":
@@ -1198,6 +1354,18 @@ class GrammarClassifier:
             # grant rather than a prompt. Any node shape nobody anticipated
             # lands here and must cost friction, never silence.
             return UNEXTRACTABLE_WRITE_TARGET
+        if rest:
+            # The grammar cut the target short. Plain text is put back;
+            # anything bash would still expand or unquote is not guessed.
+            rest = rest.replace("\\\n", "")
+            if not _TARGET_REST_RE.fullmatch(rest):
+                return UNEXTRACTABLE_WRITE_TARGET
+            # The cut may fall between a `$` and its name, and the `$` is
+            # not in the text read off the first part.
+            if self._slice(first, src).endswith("$") \
+                    and not target.endswith("$"):
+                target += "$"
+            target += rest
         return target
 
     def _unquote_concatenation(self, node, src):
@@ -1289,6 +1457,7 @@ class GrammarClassifier:
         spelling, a command whose name is not a plain word, or a binding
         builtin with an argument that is not a plain word."""
         words = [c for c in node.children if c.type != "variable_assignment"]
+        words += self._trailing_words(node, src)
         if not words:
             return False
         head = words[0]
@@ -1383,6 +1552,9 @@ class GrammarClassifier:
         a template argument, `-p DIR`, `--tmpdir`."""
         cmds = [c for c in node.children if c.type == "command"]
         if len(cmds) != 1 or len(node.named_children) != 1:
+            return None
+        if any(c.type in _REDIRECT_NODES for c in cmds[0].children):
+            # `$(> f mktemp)` prints nothing here.
             return None
         argv = self._argv_from_command(cmds[0], src)
         if not argv or os.path.basename(argv[0]) != "mktemp":
