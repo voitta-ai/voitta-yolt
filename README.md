@@ -641,6 +641,7 @@ Example decisions:
 | `aws iam list-users` / `aws s3 cp a b` / `aws ec2 terminate-instances` | silent (delegated) |
 | `eval "$CMD"` / `sudo rm -rf /` | ask |
 | `echo a \| xargs rm` / `timeout 5 rm x` / `nohup rm x` / `exec rm x` / `builtin exec rm x` | ask (the wrapper is unwrapped first) |
+| `2>/dev/null rm x` / `find . > log -delete` | ask (the redirect is not one of the command's words) |
 | `kill -9 1234` / `pkill -f node` | ask |
 | `find . -delete` / `find . -exec rm {} +` | ask |
 | `find . -name '*.py'` | silent (delegated) |

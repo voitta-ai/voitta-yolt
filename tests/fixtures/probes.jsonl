@@ -563,3 +563,103 @@
 {"cmd": "builtin cd /tmp", "min": "unknown", "max": "unknown", "note": "builtin is a wrapper since 3.5.0; benign"}
 {"cmd": "builtin printf '%s\\n' hi", "min": "unknown", "max": "unknown", "note": "builtin is a wrapper since 3.5.0; benign"}
 {"cmd": "builtin", "min": "unknown", "max": "unknown", "note": "builtin is a wrapper since 3.5.0; no command"}
+{"cmd": ">/dev/null git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "2>/dev/null git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "2>&1 git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "3>&1 git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "</dev/null git push origin master", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": ">a >b git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "X=1 >a git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": ">a X=1 git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": ">&- git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": ">|a git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "<<<x git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "! >a git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "(>a git push)", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "echo x | >a git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "echo $(>a git push)", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "bash -c '>a git push'", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect in front of the command's name"}
+{"cmd": "git 2>/dev/null push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git 2>&1 push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git >&2 push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git &>a push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git 2>&- push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git >a push >b origin", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git >a -C . push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git -C >a . push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git <<<x push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git <<EOF push\nhi\nEOF", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git <<EOF >a push\nhi\nEOF", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git > >(cat) push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git {fd}>a push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git >a {fd}>b push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git {fd}<<EOF push\nx\nEOF", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "git >a push | cat", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "true && git >a push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "ls | git >a push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "! git >a push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "ls && git >a push | cat", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "if git >a push; then ls; fi", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "g\\it >a pu\\sh", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "bash >a -c 'git push'", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "cat <<EOF | git >a push\nx\nEOF", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between the command's words"}
+{"cmd": "env 2>/dev/null git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between a wrapper and its command"}
+{"cmd": "exec 2>/dev/null git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between a wrapper and its command"}
+{"cmd": "exec 3>&1 git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between a wrapper and its command"}
+{"cmd": "builtin >a exec git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between a wrapper and its command"}
+{"cmd": "command >a git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between a wrapper and its command"}
+{"cmd": "nohup >a git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between a wrapper and its command"}
+{"cmd": "time 2>/dev/null git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between a wrapper and its command"}
+{"cmd": "timeout >a 5 git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: redirect between a wrapper and its command"}
+{"cmd": "git >a\\\nb push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: the redirect's target runs over a backslash-newline"}
+{"cmd": ">a\\\nb git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: the redirect's target runs over a backslash-newline"}
+{"cmd": "git >a pu\\\nsh", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: the redirect's target runs over a backslash-newline"}
+{"cmd": "git <<<x\\\ny push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: the redirect's target runs over a backslash-newline"}
+{"cmd": "2>/dev/null rm -rf /", "min": "unsafe", "note": "3.6.0: redirect in front of the command's name"}
+{"cmd": "find . >a -delete", "min": "unsafe", "note": "3.6.0: redirect between the command's words"}
+{"cmd": "aws iam >a attach-role-policy", "min": "unsafe", "note": "3.6.0: redirect between the command's words"}
+{"cmd": "tee >/dev/null ~/.bashrc", "min": "unsafe", "note": "3.6.0: redirect between the command's words"}
+{"cmd": "cp >a x ~/.bashrc", "min": "unsafe", "note": "3.6.0: redirect between the command's words"}
+{"cmd": "python3 >a -c 'import shutil; shutil.rmtree(\"/\")'", "min": "unsafe", "note": "3.6.0: redirect between the command's words"}
+{"cmd": "git >a push{a,b}", "min": "unsafe", "note": "3.6.0: redirect between the command's words"}
+{"cmd": "xargs >a rm", "min": "unsafe", "note": "3.6.0: redirect between a wrapper and its command"}
+{"cmd": "2>/dev/null $X", "min": "unsafe", "note": "3.6.0: redirect in front of the command's name; the name is not literal"}
+{"cmd": ">~/.bashrc echo hi", "min": "unsafe", "note": "3.6.0: write target of a redirect in front of the name"}
+{"cmd": ">>~/.ssh/authorized_keys echo k", "min": "unsafe", "note": "3.6.0: write target of a redirect in front of the name"}
+{"cmd": "cd /etc && >hosts echo hi", "min": "unsafe", "note": "3.6.0: write target of a redirect in front of the name"}
+{"cmd": ">~/.bashrc python3 <<EOF\nprint(1)\nEOF", "min": "unsafe", "note": "3.6.0: write target of a redirect in front of the name"}
+{"cmd": "true && >~/.bashrc python3 - <<EOF\nprint(1)\nEOF", "min": "unsafe", "note": "3.6.0: write target of a redirect in front of the name"}
+{"cmd": ">~/.bashrc bash -c ls", "min": "unsafe", "note": "3.6.0: write target of a redirect in front of the name"}
+{"cmd": ">$(rm x) ls", "min": "unsafe", "note": "3.6.0: write target of a redirect in front of the name"}
+{"cmd": "cd >/dev/null /etc && echo hi >hosts", "min": "unsafe", "note": "3.6.0: the directory follows the redirect"}
+{"cmd": "echo hi >~/.bash\\\nrc", "min": "unsafe", "note": "3.6.0: the redirect's target runs over a backslash-newline"}
+{"cmd": ">~/.bash\\\nrc echo hi", "min": "unsafe", "note": "3.6.0: the redirect's target runs over a backslash-newline"}
+{"cmd": "t=x/../../etc; ls >/tmp/a-$t/hosts", "min": "unsafe", "note": "3.6.0: a target the grammar splits in two is read whole"}
+{"cmd": "export >a X=1", "min": "unsafe", "note": "3.6.0: words after a redirect with no simple command to take them"}
+{"cmd": "{ ls; } >a push", "min": "unsafe", "note": "3.6.0: words after a redirect with no simple command to take them"}
+{"cmd": "2>/dev/null ls", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": ">out.log ls -l", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "ls 2>/dev/null -l", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "echo >out.log hi", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "cat <in.txt -n", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "2>/dev/null git status", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "git >out.log status", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "cat <<EOF -\nhi\nEOF", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "cat <<<x -", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "exec {fd}>out.log", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "ls >out.log 2>&1", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "t=1; ls >/tmp/ut-$t.txt", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": "\"{fd}\" >a rm", "min": "unknown", "max": "unknown", "note": "3.6.0: benign"}
+{"cmd": ">/tmp/rm ls", "min": "unknown", "max": "unknown", "note": "3.6.0: loosened on purpose, the redirect's target is not the program"}
+{"cmd": "2>/tmp/sudo ls", "min": "unknown", "max": "unknown", "note": "3.6.0: loosened on purpose, the redirect's target is not the program"}
+{"cmd": ">/tmp/git push", "min": "unknown", "max": "unknown", "note": "3.6.0: loosened on purpose, the redirect's target is not the program"}
+{"cmd": "cd ~ && echo x >&1\\\n/../.bashrc", "min": "unsafe", "note": "3.6.0: the redirect's target runs over a backslash-newline"}
+{"cmd": ">/dev/null>&2 echo ok", "min": "unknown", "max": "unknown", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">/tmp/x</dev/null ls", "min": "unknown", "max": "unknown", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">/tmp/x<<<y ls", "min": "unknown", "max": "unknown", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">/tmp/x\\\n>/tmp/y ls", "min": "unknown", "max": "unknown", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">/tmp/x>~/.bashrc ls", "min": "unsafe", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">~/.bash\\\nrc>/tmp/x ls", "min": "unsafe", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": "cd ~ && >/tmp/a>&1\\\n/../.bashrc ls", "min": "unsafe", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": ">a>b git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": "git >a>&2 push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: adjacent redirects, a redirect operator ends the target"}
