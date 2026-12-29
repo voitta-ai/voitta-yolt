@@ -184,7 +184,9 @@ class GrammarClassifier:
         # the outer line's assignments, and must not replace them.
         # The same goes for the piped scripts, whose keys are offsets into
         # this source.
+        # And a `cd` in there does not move this shell.
         outer_vars, outer_piped = self._vars, self._piped_stdin
+        outer_cwd = self._cwd
         self._vars = self._scan_variables(root, src)
         self._piped_stdin = {}
         try:
@@ -192,6 +194,7 @@ class GrammarClassifier:
             self._walk(root, src, decisions, _depth)
         finally:
             self._vars, self._piped_stdin = outer_vars, outer_piped
+            self._cwd = outer_cwd
             if cwds_token is not None:
                 WRITE_CWDS.reset(cwds_token)
         if misparsed is not None:
@@ -379,6 +382,9 @@ class GrammarClassifier:
 
     # --- AST walker ---
 
+    _CHILD_SHELLS = ("command_substitution", "process_substitution",
+                     "subshell")
+
     def _walk(self, node, src, decisions, _depth):
         t = node.type
 
@@ -406,8 +412,12 @@ class GrammarClassifier:
         # subshell, compound_statement, command_substitution,
         # process_substitution, if_statement, for_statement,
         # while_statement, case_statement, do_group, etc.
+        outer_cwd = self._cwd
         for c in node.children:
             self._walk(c, src, decisions, _depth)
+        # A `cd` in a child shell does not move the shell around it.
+        if t in self._CHILD_SHELLS:
+            self._cwd = outer_cwd
 
     def _walk_redirected(self, node, src, decisions, _depth):
         # What the redirects themselves run: a substitution in a target
@@ -1097,8 +1107,7 @@ class GrammarClassifier:
 
     def _collect_substitutions(self, node, src, decisions, _depth):
         if node.type in ("command_substitution", "process_substitution"):
-            for c in node.children:
-                self._walk(c, src, decisions, _depth)
+            self._walk(node, src, decisions, _depth)
             return
         for c in node.children:
             self._collect_substitutions(c, src, decisions, _depth)

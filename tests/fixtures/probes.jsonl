@@ -702,3 +702,19 @@
 {"cmd": "bash -c 'echo $1' _ \"$(date)\"", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
 {"cmd": "X=$(date) bash -c ls", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
 {"cmd": "X=$(date) python3 <<A\nprint(1)\nA", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "bash -c \"git push $(cd /tmp && pwd)\"", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "X=$(cd /tmp && pwd) bash -c 'git push'", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "bash <<<'cd /tmp' <<A\ngit push\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "git push $(cd /tmp && pwd)", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "echo $(cd /tmp && pwd); git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "X=$(cd /tmp && pwd); git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "bash -c 'cd /tmp'; git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "bash <<<'cd /tmp'; git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "(cd /tmp); git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "cat <(cd /tmp); git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "cd ..; (cd repo); git push", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: loosened on purpose, the push runs in the parent directory and not in the repository"}
+{"cmd": "cd ..; echo $(cd repo); git push", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: loosened on purpose, the push runs in the parent directory and not in the repository"}
+{"cmd": "cd ..; bash -c 'cd repo'; git push", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: loosened on purpose, the push runs in the parent directory and not in the repository"}
+{"cmd": "(cd /tmp && git push)", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the push runs in /tmp"}
+{"cmd": "cd /tmp; git push", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the push runs in /tmp"}
+{"cmd": "cd ..; (cd repo && git push)", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd inside a child shell still counts there"}
