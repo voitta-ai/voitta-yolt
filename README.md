@@ -519,7 +519,7 @@ name rather than guessed.
       "safe_subcommands": ["status", "show"],
       "unsafe_subcommands": ["apply", "reset"]
     },
-    "doubledoor-git-safe": {
+    "user-git-safe": {
       "default": "alias",
       "alias": "git",
       "skip_value_flags": ["--repo"]
@@ -571,7 +571,7 @@ Examples: `examples/user-overrides.json`, `examples/shell-overrides.json`.
 
 A `"default": "alias"` command classifies *exactly* as another command's
 rule — useful for thin wrappers that forward argv to a known CLI. The example
-above makes `doubledoor-git-safe diff` inherit `git`'s read/write
+above makes `user-git-safe diff` inherit `git`'s read/write
 classification (so `diff`/`status`/`log` are safe and `commit`/`push` ask),
 reusing git's subcommand lists rather than duplicating them. `skip_value_flags`
 lists leading wrapper-only flags (each consuming a value, `--repo X` or
