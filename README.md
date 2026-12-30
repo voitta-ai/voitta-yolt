@@ -1390,7 +1390,8 @@ A shell run without `-c` (`bash`, `sh`, `zsh`, `dash`, `ksh`) is judged by
 the script it runs. A literal heredoc or herestring (`bash <<'EOF'`,
 `cat <<'EOF' | sh`, `bash <<<'...'`) is classified line by line like any
 other command. A script YOLT cannot see asks: a script file, stdin from
-anything else (`curl ... | sh`), or a heredoc with expansions. So does
+anything else (`curl ... | sh`), a heredoc with expansions, or a second
+redirect of stdin next to the script (`bash <<<'...' < f`). So does
 `source` / `.` of a file, except a shell profile that is itself on
 `unsafe_write_targets` (`~/.bash_profile`, `~/.zshrc`, ...) while nothing on
 the line can point HOME elsewhere.

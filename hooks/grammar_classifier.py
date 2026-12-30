@@ -147,9 +147,9 @@ class GrammarClassifier:
         )
         self._parser = Parser(_BASH_LANG)
         self._vars = None
-        # Scripts a shell command reads on stdin from a heredoc, keyed by
-        # the command node's start byte: `(text, literal)`.
-        self._stdin_scripts = {}
+        # What `cat <<EOF |` feeds to the command after the pipe, keyed by
+        # that command's start byte, as `_shell_stdin` returns it.
+        self._piped_stdin = {}
 
     # --- Public API ---
 
@@ -182,13 +182,19 @@ class GrammarClassifier:
 
         # Each parse has its own variables: a `bash -c` body cannot see
         # the outer line's assignments, and must not replace them.
-        outer_vars = self._vars
+        # The same goes for the piped scripts, whose keys are offsets into
+        # this source.
+        # And a `cd` in there does not move this shell.
+        outer_vars, outer_piped = self._vars, self._piped_stdin
+        outer_cwd = self._cwd
         self._vars = self._scan_variables(root, src)
+        self._piped_stdin = {}
         try:
             decisions = []
             self._walk(root, src, decisions, _depth)
         finally:
-            self._vars = outer_vars
+            self._vars, self._piped_stdin = outer_vars, outer_piped
+            self._cwd = outer_cwd
             if cwds_token is not None:
                 WRITE_CWDS.reset(cwds_token)
         if misparsed is not None:
@@ -376,6 +382,9 @@ class GrammarClassifier:
 
     # --- AST walker ---
 
+    _CHILD_SHELLS = ("command_substitution", "process_substitution",
+                     "subshell")
+
     def _walk(self, node, src, decisions, _depth):
         t = node.type
 
@@ -403,8 +412,12 @@ class GrammarClassifier:
         # subshell, compound_statement, command_substitution,
         # process_substitution, if_statement, for_statement,
         # while_statement, case_statement, do_group, etc.
+        outer_cwd = self._cwd
         for c in node.children:
             self._walk(c, src, decisions, _depth)
+        # A `cd` in a child shell does not move the shell around it.
+        if t in self._CHILD_SHELLS:
+            self._cwd = outer_cwd
 
     def _walk_redirected(self, node, src, decisions, _depth):
         # What the redirects themselves run: a substitution in a target
@@ -448,12 +461,6 @@ class GrammarClassifier:
         if cmd_node is None and list_node is not None \
                 and list_node.named_children[-1].type == "command":
             list_tail = list_node.named_children[-1]
-        if cmd_node is not None and heredoc_node is not None:
-            argv = self._argv_from_command(cmd_node, src)
-            if argv and os.path.basename(argv[0]) in _BASH_INTERPRETERS:
-                script = self._heredoc_script(heredoc_node, src)
-                if script is not None:
-                    self._stdin_scripts[cmd_node.start_byte] = script
         py_node = cmd_node if cmd_node is not None else list_tail
         if py_node is not None and heredoc_node is not None:
             argv = self._argv_from_command(py_node, src)
@@ -480,12 +487,12 @@ class GrammarClassifier:
                             if c != list_tail or not stdin_source:
                                 self._walk(c, src, decisions, _depth)
                             else:
-                                self._walk_leading_redirects(
+                                self._walk_around_python(
                                     c, src, decisions, _depth)
                         return
                     if stdin_source:
                         # Don't double-classify the bare argv.
-                        self._walk_leading_redirects(
+                        self._walk_around_python(
                             cmd_node, src, decisions, _depth)
                         return
 
@@ -493,6 +500,14 @@ class GrammarClassifier:
             if c.type in ("file_redirect", "heredoc_redirect"):
                 continue
             self._walk(c, src, decisions, _depth)
+
+    def _walk_around_python(self, node, src, decisions, _depth):
+        """Judge what else runs on a Python command whose program is in a
+        heredoc: its leading redirects, and `cmd` in `X=$(cmd) python3`."""
+        self._walk_leading_redirects(node, src, decisions, _depth)
+        for c in node.children:
+            if c.type != "file_redirect":
+                self._collect_substitutions(c, src, decisions, _depth + 1)
 
     def _walk_leading_redirects(self, node, src, decisions, _depth):
         """Judge the redirects written in front of a command's name
@@ -679,6 +694,16 @@ class GrammarClassifier:
 
         cmd_name = os.path.basename(argv[0])
 
+        # Argv is built; classify any nested $(...) / <(...) inside the
+        # argument nodes separately so destructive substitutions can't
+        # smuggle past as opaque placeholders. This includes a `-c` script:
+        # the outer shell runs `$(...)` in `bash -c "echo $(...)"`.
+        sub_decisions = []
+        # `_walk` has already done the redirects in front of the name.
+        for c in node.children:
+            if c.type != "file_redirect":
+                self._collect_substitutions(c, src, sub_decisions, _depth + 1)
+
         # bash -c '<script>' / sh -c '<script>': re-parse the body.
         # `-c` may sit in a cluster (`bash -lc '...'`); the script is the
         # next argument either way.
@@ -691,16 +716,8 @@ class GrammarClassifier:
             if idx + 1 < len(argv):
                 inline = argv[idx + 1]
                 d, r = self.classify(inline, _depth=_depth + 1)
-                return (d, "{} -c -> {}".format(cmd_name, r))
-
-        # Argv is built; classify any nested $(...) / <(...) inside the
-        # argument nodes separately so destructive substitutions can't
-        # smuggle past as opaque placeholders.
-        sub_decisions = []
-        # `_walk` has already done the redirects in front of the name.
-        for c in node.children:
-            if c.type != "file_redirect":
-                self._collect_substitutions(c, src, sub_decisions, _depth + 1)
+                return aggregate_decisions(sub_decisions + [
+                    (d, "{} -c -> {}".format(cmd_name, r))])
 
         if cmd_name in _BASH_INTERPRETERS:
             return aggregate_decisions(
@@ -876,15 +893,15 @@ class GrammarClassifier:
         # redirect, and the first command after it reads the body on stdin.
         feeder = self._first_child(node.parent, "command") \
             if node.parent is not None else None
-        script = self._heredoc_script(node, src)
-        if feeder is not None and script is not None:
+        if feeder is not None:
             argv = self._argv_from_command(feeder, src)
             if argv and os.path.basename(argv[0]) == "cat" \
                     and all(a == "-" or a.startswith("-") for a in argv[1:]):
                 pipe = self._first_child(node, "pipeline")
                 reader = self._first_command(pipe) if pipe is not None else None
                 if reader is not None:
-                    self._stdin_scripts[reader.start_byte] = script
+                    self._piped_stdin[reader.start_byte] = \
+                        self._shell_stdin(feeder, src)
         for c in node.children:
             if c.type == "file_redirect" or c in node.children_by_field_name(
                     "argument"):
@@ -978,28 +995,100 @@ class GrammarClassifier:
             return (DECISION_UNSAFE,
                     "{} runs script '{}', which yolt does not read".format(
                         name, args[i]))
-        script = self._stdin_scripts.pop(node.start_byte, None)
-        if script is None:
-            script = self._herestring_script(node, src)
-        if script is None:
+        scripts, provable = self._shell_stdin(node, src)
+        piped = self._piped_stdin.get(node.start_byte)
+        if piped is not None:
+            # A redirect of its own takes the place of the pipe.
+            provable = piped[1] and not self._stdin_redirects(node, src)
+            scripts = piped[0] + scripts
+        if not scripts:
             return (DECISION_UNSAFE,
                     "{} reads its script from stdin, which yolt cannot "
                     "see".format(name))
-        text, literal = script
-        if not literal:
-            return (DECISION_UNSAFE,
+        decisions = []
+        for text, literal in scripts:
+            if literal:
+                d, r = self.classify(text, _depth=_depth + 1)
+                decisions.append((d, "{} <<script -> {}".format(name, r)))
+            else:
+                decisions.append((
+                    DECISION_UNSAFE,
                     "{} reads a script with expansions yolt cannot "
-                    "resolve".format(name))
-        d, r = self.classify(text, _depth=_depth + 1)
-        return (d, "{} <<script -> {}".format(name, r))
+                    "resolve".format(name)))
+        if not provable:
+            decisions.append((
+                DECISION_UNSAFE,
+                "{}: yolt cannot tell which redirect its script comes "
+                "from. Give it one heredoc or herestring".format(name)))
+        return aggregate_decisions(decisions)
 
-    def _herestring_script(self, node, src):
+    def _stdin_redirects(self, command_node, src):
+        """The redirects that may feed a command's stdin, as `(node,
+        direct)`. `direct` is False for one the grammar hangs on a list,
+        pipeline or negation that the command ends.
+
+        A redirect of another descriptor (`3<f`) is left out only when it
+        is no heredoc or herestring; `_shell_stdin` tells those apart."""
+        found = [(c, True) for c in command_node.children
+                 if c.type in _REDIRECT_NODES]
+        node, parent = command_node, command_node.parent
+        while parent is not None and parent.type in self._TAIL_PARENTS \
+                and self._tail_child(parent) == node:
+            if parent.type == "redirected_statement":
+                found += [(c, node == command_node) for c in parent.children
+                          if c.type in _REDIRECT_NODES]
+            node, parent = parent, parent.parent
+        # `bash <<EOF < f`: the grammar puts the second in the first.
+        for n, direct in list(found):
+            if n.type == "heredoc_redirect":
+                found += [(c, direct) for c in n.children
+                          if c.type in _REDIRECT_NODES]
+        return [(n, direct) for n, direct in found
+                if n.type != "file_redirect" or self._reads_stdin(n, src)]
+
+    def _reads_stdin(self, file_redirect, src):
+        """Whether a file redirect sets descriptor 0. `{fd}< f` counts too,
+        which only makes the answer stricter."""
+        fd = self._first_child(file_redirect, "file_descriptor")
+        if fd is not None:
+            return self._slice(fd, src).strip("0") == ""
+        return any(c.type.startswith("<") for c in file_redirect.children)
+
+    def _shell_stdin(self, command_node, src):
+        """`(scripts, provable)`: the text of every heredoc and herestring
+        on the command, each as `(text, literal)`, and whether the command
+        provably reads the one script there. It does not when a second
+        redirect of stdin may win, when the script goes to another
+        descriptor (`3<<EOF`, `{fd}<<EOF`), or when the grammar hangs the
+        redirect on a statement around the command."""
+        redirects = self._stdin_redirects(command_node, src)
+        scripts = []
+        provable = len(redirects) == 1
+        for n, direct in redirects:
+            script = None
+            if n.type == "heredoc_redirect":
+                script = self._heredoc_script(n, src)
+            elif n.type == "herestring_redirect":
+                script = self._herestring_script(n, src)
+            if script is not None:
+                scripts.append(script)
+            fd = self._first_child(n, "file_descriptor")
+            if script is None or not direct \
+                    or src[n.start_byte - 1:n.start_byte] == b"}" \
+                    or (fd is not None and self._slice(fd, src).strip("0")):
+                provable = False
+        return scripts, provable
+
+    def _herestring_script(self, h, src):
         """The literal text of a `<<<` herestring, `(text, literal)`."""
-        h = self._first_child(node, "herestring_redirect")
-        if h is None or not h.named_children:
+        if not h.named_children:
             return None
         v = h.named_children[0]
         text = self._slice(v, src)
+        # At a backslash-newline the grammar ends the word and bash does
+        # not: the script goes on in what follows.
+        if src[h.end_byte:h.end_byte + 1] == b"\\":
+            return (text, False)
         if v.type == "raw_string":
             return (text[1:-1], True)
         if v.type == "string":
@@ -1019,8 +1108,7 @@ class GrammarClassifier:
 
     def _collect_substitutions(self, node, src, decisions, _depth):
         if node.type in ("command_substitution", "process_substitution"):
-            for c in node.children:
-                self._walk(c, src, decisions, _depth)
+            self._walk(node, src, decisions, _depth)
             return
         for c in node.children:
             self._collect_substitutions(c, src, decisions, _depth)

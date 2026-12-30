@@ -663,3 +663,61 @@
 {"cmd": "cd ~ && >/tmp/a>&1\\\n/../.bashrc ls", "min": "unsafe", "note": "3.6.0: adjacent redirects, a redirect operator ends the target"}
 {"cmd": ">a>b git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: adjacent redirects, a redirect operator ends the target"}
 {"cmd": "git >a>&2 push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.6.0: adjacent redirects, a redirect operator ends the target"}
+{"cmd": "bash <<<ls <<<'git push'", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "bash <<A <<<'git push'\nls\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "bash <<<ls <<A\ngit push\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "bash -s x <<<ls <<<'git push'", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "cat <<A | bash <<<'git push'\nls\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "true && bash <<<ls <<A\ngit push\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "ls | bash <<<ls <<A\ngit push\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "! bash <<<ls <<A\ngit push\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "bash <<<'git push' <<<ls", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "bash <<<ls <f", "min": "unsafe", "note": "3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "bash <<A <f\nls\nA", "min": "unsafe", "note": "3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "bash <<<ls <&3", "min": "unsafe", "note": "3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "cat <<A | bash <f\nls\nA", "min": "unsafe", "note": "3.7.0: more than one redirect may feed the shell its script"}
+{"cmd": "bash 3<<A\nls\nA", "min": "unsafe", "note": "3.7.0: the script goes to a descriptor other than stdin"}
+{"cmd": "bash {f}<<<ls", "min": "unsafe", "note": "3.7.0: the script goes to a descriptor other than stdin"}
+{"cmd": "cat 3<<A | bash\nls\nA", "min": "unsafe", "note": "3.7.0: the script goes to a descriptor other than stdin"}
+{"cmd": "bash <<<ls\\\n'\ngit push'", "min": "unsafe", "note": "3.7.0: the herestring runs over a backslash-newline"}
+{"cmd": "bash -c true \"$(git push)\"", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a substitution on a shell's -c line"}
+{"cmd": "bash -c \"echo $(git push)\"", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a substitution on a shell's -c line"}
+{"cmd": "bash -c true \"$(rm -rf x)\"", "min": "unsafe", "note": "3.7.0: a substitution on a shell's -c line"}
+{"cmd": "bash -c \"echo $(rm x)\"", "min": "unsafe", "note": "3.7.0: a substitution on a shell's -c line"}
+{"cmd": "bash -c \"echo `rm x`\"", "min": "unsafe", "note": "3.7.0: a substitution on a shell's -c line"}
+{"cmd": "sh -c \"echo $(rm x)\"", "min": "unsafe", "note": "3.7.0: a substitution on a shell's -c line"}
+{"cmd": "bash -lc ls -- \"$(rm x)\"", "min": "unsafe", "note": "3.7.0: a substitution on a shell's -c line"}
+{"cmd": "bash -c true <<<\"$(rm -rf x)\"", "min": "unsafe", "note": "3.7.0: a substitution on a shell's -c line"}
+{"cmd": "bash -c true <(rm x)", "min": "unsafe", "note": "3.7.0: a substitution on a shell's -c line"}
+{"cmd": "X=$(rm x) bash -c true", "min": "unsafe", "note": "3.7.0: a substitution on a shell's -c line"}
+{"cmd": "bash -c true \"${x:-$(rm x)}\"", "min": "unsafe", "note": "3.7.0: a substitution on a shell's -c line"}
+{"cmd": "X=$(rm x) python3 <<A\nprint(1)\nA", "min": "unsafe", "note": "3.7.0: a substitution in front of a Python heredoc"}
+{"cmd": "cd /tmp && X=$(rm x) python3 - <<A\nprint(1)\nA", "min": "unsafe", "note": "3.7.0: a substitution in front of a Python heredoc"}
+{"cmd": "bash <<<ls 2>&1", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "bash <<<ls >/tmp/x 2>/dev/null", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "bash <<A 2>&1\nls\nA", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "cat <<A | bash\nls\nA", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "cat <<A | sh 2>&1\nls\nA", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "bash -c \"ls $(pwd)\"", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "bash -c 'echo $1' _ \"$(date)\"", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "X=$(date) bash -c ls", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "X=$(date) python3 <<A\nprint(1)\nA", "min": "unknown", "max": "unknown", "note": "3.7.0: benign"}
+{"cmd": "bash -c \"git push $(cd /tmp && pwd)\"", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "X=$(cd /tmp && pwd) bash -c 'git push'", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "bash <<<'cd /tmp' <<A\ngit push\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "git push $(cd /tmp && pwd)", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "echo $(cd /tmp && pwd); git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "X=$(cd /tmp && pwd); git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "bash -c 'cd /tmp'; git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "bash <<<'cd /tmp'; git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "(cd /tmp); git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "cat <(cd /tmp); git push", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd in a child shell does not move the shell around it"}
+{"cmd": "cd ..; (cd repo); git push", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: loosened on purpose, the push runs in the parent directory and not in the repository"}
+{"cmd": "cd ..; echo $(cd repo); git push", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: loosened on purpose, the push runs in the parent directory and not in the repository"}
+{"cmd": "cd ..; bash -c 'cd repo'; git push", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: loosened on purpose, the push runs in the parent directory and not in the repository"}
+{"cmd": "(cd /tmp && git push)", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the push runs in /tmp"}
+{"cmd": "cd /tmp; git push", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the push runs in /tmp"}
+{"cmd": "cd ..; (cd repo && git push)", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd inside a child shell still counts there"}
+{"cmd": "X=$(git push) python3 <<A\nprint(1)\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a substitution in front of a Python heredoc"}
+{"cmd": "cd .. && cd repo && X=$(git push) python3 - <<A\nprint(1)\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: the substitution runs after the cd in front of it"}
+{"cmd": "cd /tmp && X=$(git push) python3 - <<A\nprint(1)\nA", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the substitution runs after the cd in front of it, in /tmp"}
