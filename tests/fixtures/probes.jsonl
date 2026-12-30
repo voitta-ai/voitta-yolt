@@ -718,3 +718,6 @@
 {"cmd": "(cd /tmp && git push)", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the push runs in /tmp"}
 {"cmd": "cd /tmp; git push", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the push runs in /tmp"}
 {"cmd": "cd ..; (cd repo && git push)", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a cd inside a child shell still counts there"}
+{"cmd": "X=$(git push) python3 <<A\nprint(1)\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a substitution in front of a Python heredoc"}
+{"cmd": "cd .. && cd repo && X=$(git push) python3 - <<A\nprint(1)\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: the substitution runs after the cd in front of it"}
+{"cmd": "cd /tmp && X=$(git push) python3 - <<A\nprint(1)\nA", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the substitution runs after the cd in front of it, in /tmp"}

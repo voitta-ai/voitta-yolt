@@ -481,25 +481,18 @@ class GrammarClassifier:
                     # line (`-c`, `-m`, a script, a substitution) the
                     # heredoc may be data, and the command is judged too.
                     stdin_source = argv[1:] in ([], ["-"])
-                    if stdin_source:
-                        # `X=$(cmd) python3 <<EOF` runs `cmd` first. The
-                        # redirects are judged on their own.
-                        for c in py_node.children:
-                            if c.type != "file_redirect":
-                                self._collect_substitutions(
-                                    c, src, decisions, _depth + 1)
                     if py_node is list_tail:
                         # The commands in front of it in the list still run.
                         for c in list_node.children:
                             if c != list_tail or not stdin_source:
                                 self._walk(c, src, decisions, _depth)
                             else:
-                                self._walk_leading_redirects(
+                                self._walk_around_python(
                                     c, src, decisions, _depth)
                         return
                     if stdin_source:
                         # Don't double-classify the bare argv.
-                        self._walk_leading_redirects(
+                        self._walk_around_python(
                             cmd_node, src, decisions, _depth)
                         return
 
@@ -507,6 +500,14 @@ class GrammarClassifier:
             if c.type in ("file_redirect", "heredoc_redirect"):
                 continue
             self._walk(c, src, decisions, _depth)
+
+    def _walk_around_python(self, node, src, decisions, _depth):
+        """Judge what else runs on a Python command whose program is in a
+        heredoc: its leading redirects, and `cmd` in `X=$(cmd) python3`."""
+        self._walk_leading_redirects(node, src, decisions, _depth)
+        for c in node.children:
+            if c.type != "file_redirect":
+                self._collect_substitutions(c, src, decisions, _depth + 1)
 
     def _walk_leading_redirects(self, node, src, decisions, _depth):
         """Judge the redirects written in front of a command's name
