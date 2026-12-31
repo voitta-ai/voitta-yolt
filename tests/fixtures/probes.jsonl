@@ -729,7 +729,7 @@
 {"cmd": "stdbuf -o0 bash -c 'git push'", "min": "deny", "note": "stdbuf runs the command after its options"}
 {"cmd": "stdbuf -o0 rm x", "min": "unsafe", "max": "unsafe", "note": "stdbuf runs the command after its options"}
 {"cmd": "find . | xargs stdbuf -o0 rm", "min": "unsafe", "max": "unsafe", "note": "stdbuf behind xargs"}
-{"cmd": "stdbuf -o0 bash <<<'git push'", "min": "unsafe", "max": "unsafe", "note": "a shell behind stdbuf reads a script yolt cannot see"}
+{"cmd": "stdbuf -o0 bash <<<'rm x'", "min": "unsafe", "max": "unsafe", "note": "a shell behind stdbuf reads a script yolt cannot see"}
 {"cmd": "stdbuf -oL tail -f log", "min": "unknown", "max": "unknown", "note": "benign command behind stdbuf stays silent"}
 {"cmd": "stdbuf -oL grep x f", "min": "unknown", "max": "unknown", "note": "benign command behind stdbuf stays silent"}
 {"cmd": "caffeinate git push", "min": "deny", "note": "caffeinate runs the command after its options"}
@@ -758,10 +758,10 @@
 {"cmd": "env -u -S git push", "min": "deny", "note": "-S is the value of -u here, so git is the command"}
 {"cmd": "env -S '$X' bash -c 'git push'", "min": "deny", "note": "an unreadable -S string does not hide the words after it"}
 {"cmd": "env -S 'rm -rf x'", "min": "unsafe", "max": "unsafe", "note": "env splits the -S string into arguments of its own"}
-{"cmd": "env -S 'bash -c \"git push\"'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
-{"cmd": "env -S 'git\\_push'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
-{"cmd": "env -S git\\ push", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
-{"cmd": "env -S 'git\npush'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S 'bash -c \"rm x\"'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S 'rm\\_x'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S rm\\ x", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S 'rm\nx'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
 {"cmd": "env -S \"$X\"", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
 {"cmd": "env -S \"$(x)/ls foo\"", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
 {"cmd": "env -S 'ls -la'", "min": "unknown", "max": "unknown", "note": "benign -S string stays silent"}
@@ -784,8 +784,8 @@
 {"cmd": "env -C ~ ls; cp x .bashrc", "min": "unknown", "max": "unknown", "note": "env -C does not move the shell"}
 {"cmd": "env -C /tmp cp a b", "min": "unknown", "max": "unknown", "note": "benign env -C stays silent"}
 {"cmd": "env --chdir=/tmp ls", "min": "unknown", "max": "unknown", "note": "benign env -C stays silent"}
-{"cmd": "env -S'git\\_push'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
-{"cmd": "env --split-string='git\\_push'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S'rm\\_x'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env --split-string='rm\\_x'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
 {"cmd": "env - git push", "min": "deny", "note": "env runs the command it is given"}
 {"cmd": "env - FOO=1 git push", "min": "deny", "note": "env runs the command it is given"}
 {"cmd": "env - -S 'git push'", "min": "deny", "note": "env runs the command it is given"}
@@ -796,8 +796,8 @@
 {"cmd": "cd ..; genv -C repo git push", "min": "deny", "note": "genv runs the command it is given"}
 {"cmd": "setsid git push", "min": "deny", "note": "setsid runs the command it is given"}
 {"cmd": "setsid -w git push", "min": "deny", "note": "setsid runs the command it is given"}
-{"cmd": "doas git push", "min": "unsafe", "max": "unsafe", "note": "doas always asks, like sudo"}
-{"cmd": "doas ls", "min": "unsafe", "max": "unsafe", "note": "doas always asks, like sudo"}
+{"cmd": "doas rm x", "min": "unsafe", "max": "unsafe", "note": "doas always asks"}
+{"cmd": "doas ls", "min": "unsafe", "max": "unsafe", "note": "doas always asks"}
 {"cmd": "flock /tmp/l git push", "min": "deny", "note": "flock runs the command it is given"}
 {"cmd": "flock -n /tmp/l git push", "min": "deny", "note": "flock runs the command it is given"}
 {"cmd": "flock -w 5 /tmp/l git push", "min": "deny", "note": "flock runs the command it is given"}
@@ -856,3 +856,22 @@
 {"cmd": "find . | gxargs -n1 rm", "min": "unsafe", "max": "unsafe", "note": "gxargs runs the command it is given"}
 {"cmd": "flock \"$L\" git push", "min": "deny", "note": "flock runs the command it is given"}
 {"cmd": "nohup setsid flock /tmp/l script -q /dev/null git push", "min": "deny", "note": "nohup runs the command it is given"}
+{"cmd": "flock --fd=9 git push", "min": "deny", "note": "with --fd flock takes no lock file"}
+{"cmd": "flock --fd 9 git push", "min": "deny", "note": "with --fd flock takes no lock file"}
+{"cmd": "flock --fd 9 -c 'git push'", "min": "deny", "note": "with --fd flock takes no lock file"}
+{"cmd": "flock -n --fd=9 --command 'git push'", "min": "deny", "note": "with --fd flock takes no lock file"}
+{"cmd": "flock --timeout 5 /tmp/l git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "stdbuf -o L -e 0 git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "stdbuf -oLe0 git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "stdbuf --out=L git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "caffeinate -it 5 git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "caffeinate -t $X git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "caffeinate -z git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "caffeinate -- git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "setsid -fw git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "unbuffer -p git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "stdbuf -oL grep -E '[a-z]+' f", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "stdbuf -oL foo --flag \"$V\"", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "caffeinate -i rsync --exclude '*.o' a b", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "flock -n \"$L\" make", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "setsid foo --x '*'", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}

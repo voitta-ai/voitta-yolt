@@ -670,20 +670,76 @@ def _read_option(args, i, letters, names):
     return (option, value, i + 1)
 
 
+# Wrappers whose options are all known, as `(flag letters, value letters,
+# flag names, value names)`. The others are read every way they may be read.
+_FLOCK_VALUE_NAMES = ("timeout", "wait", "conflict-exit-code", "start",
+                      "length", "fd")
+_WRAPPER_OPTIONS = {
+    "stdbuf": ("", "ioe", (), ("input", "output", "error")),
+    "caffeinate": ("dimsu", "tw", (), ()),
+    "setsid": ("cfw", "", ("ctty", "fork", "wait"), ()),
+    "chronic": ("ev", "", (), ()),
+    "unbuffer": ("p", "", (), ()),
+    "flock": ("sexnoFu", "wE", (
+        "shared", "exclusive", "unlock", "nonblocking", "nonblock", "nb",
+        "close", "no-fork", "verbose", "fcntl"), _FLOCK_VALUE_NAMES),
+}
+_WRAPPER_OPTIONS["gstdbuf"] = _WRAPPER_OPTIONS["stdbuf"]
+
+
+def exact_wrapped_command(cmd_name, args):
+    """What a wrapper in `_WRAPPER_OPTIONS` runs, as a list of no or one
+    argv. None when an option is not in the table, or when a word before
+    the command may split into several."""
+    if cmd_name not in _WRAPPER_OPTIONS:
+        return None
+    flags, values, flag_names, value_names = _WRAPPER_OPTIONS[cmd_name]
+    has_fd = False
+    i = 0
+    while i < len(args) and args[i].startswith("-") and args[i] != "-":
+        tok = args[i]
+        i += 1
+        if tok == "--":
+            break
+        if tok.startswith("--"):
+            name, eq, _ = tok[2:].partition("=")
+            if name in value_names:
+                i += 0 if eq else 1
+                has_fd = has_fd or name == "fd"
+            elif name not in flag_names or eq:
+                return None
+            continue
+        for j, letter in enumerate(tok[1:], 2):
+            if letter in values:
+                i += 0 if tok[j:] else 1
+                break
+            if letter not in flags:
+                return None
+    if cmd_name == "flock" and not has_fd:
+        i += 1
+        if args[i:i + 1] and args[i].startswith("-"):
+            return None
+    if any(a in SPLIT_WORDS.get() for a in args[:i]):
+        return None
+    return [args[i:]] if i < len(args) else []
+
+
 def wrapper_shell_strings(cmd_name, args):
-    """The strings `flock FILE -c STRING` and `script -c STRING` hand to a
-    shell."""
+    """The strings `flock FILE -c STRING`, `flock --fd N -c STRING` and
+    `script -c STRING` hand to a shell."""
     found = []
     i = 0
     if cmd_name == "flock":
-        while i < len(args) and args[i].startswith("-") and args[i] != "--":
-            i = _read_option(args, i, "wE", (
-                "timeout", "wait", "conflict-exit-code"))[2]
+        while i < len(args) and args[i].startswith("-") \
+                and args[i] not in ("--", "-c", "--command"):
+            i = _read_option(args, i, "wE", _FLOCK_VALUE_NAMES)[2]
         if args[i:i + 1] == ["--"]:
             i += 1
-        # Only this exact word, right after the lock file.
-        if args[i + 1:i + 2] in (["-c"], ["--command"]):
-            found = args[i + 2:i + 3]
+        # Only this exact word: in place of the lock file, or after it.
+        for at in (i, i + 1):
+            if args[at:at + 1] in (["-c"], ["--command"]):
+                found = args[at + 1:at + 2]
+                break
     elif cmd_name == "script":
         # GNU getopt finds options after the file name too.
         while i < len(args) and args[i] != "--":
@@ -1771,6 +1827,13 @@ class RuleClassifier:
             return None
         starts, complete = readings
         argvs = [cmd_args[s:] for s in starts]
+        exact = exact_wrapped_command(cmd_name, cmd_args)
+        if exact is not None:
+            argvs, complete = exact, bool(exact)
+        elif cmd_name == "flock":
+            # With `--fd` there is no lock file to skip.
+            argvs += [cmd_args[s:] for s in cls.delegate_starts(
+                cmd_name, cmd_args, {})[0]]
         argvs += [["sh", "-c", text]
                   for text in wrapper_shell_strings(cmd_name, cmd_args)]
         if cmd_name not in _ENV_NAMES:
