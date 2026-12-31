@@ -680,6 +680,7 @@ _WRAPPER_OPTIONS = {
     "setsid": ("cfw", "", ("ctty", "fork", "wait"), ()),
     "chronic": ("ev", "", (), ()),
     "unbuffer": ("p", "", (), ()),
+    "strace": ("ACcdDfhikqrtTvVwxyYzZ", "abeIoOpPsSUXEu", (), ()),
     "flock": ("sexnoFu", "wE", (
         "shared", "exclusive", "unlock", "nonblocking", "nonblock", "nb",
         "close", "no-fork", "verbose", "fcntl"), _FLOCK_VALUE_NAMES),

@@ -893,3 +893,8 @@
 {"cmd": "xargs -0 -- grep -E '[a]' f", "min": "unknown", "max": "unknown", "note": "the wrapper's options are read as it reads them"}
 {"cmd": "timeout -k 5 -- 5 git push", "min": "deny", "note": "the wrapper's options are read as it reads them"}
 {"cmd": "timeout --signal -- -v 5 git push", "min": "deny", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "strace -e kill ls", "min": "unknown", "max": "unknown", "note": "the value of a strace option is not a command"}
+{"cmd": "strace -e kill git push", "min": "deny", "note": "strace runs the command after its options"}
+{"cmd": "strace -fo out -s 99 git push", "min": "deny", "note": "strace runs the command after its options"}
+{"cmd": "strace --trace=file git push", "min": "deny", "note": "an option yolt does not know is read every way"}
+{"cmd": "strace --trace file git push", "min": "deny", "note": "an option yolt does not know is read every way"}
