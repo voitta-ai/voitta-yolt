@@ -217,7 +217,7 @@ consults the `safe_modules` / `unsafe_modules` / `nested_modules` lists
 in `rules/shell.json#interpreters.python3` (so e.g. `python3 -m pip list`
 is safe but `python3 -m pip install` is unsafe); known CLIs use their
 `rules/shell.json` spec; wrappers (`time`, `xargs`, `timeout`, `env`,
-`nice`, `stdbuf`, `caffeinate`, `watch`, `command`, `builtin`, `exec`, ...) re-classify the wrapped command; anything else →
+`nice`, `stdbuf`, `caffeinate`, `setsid`, `flock`, `script`, `strace`, `watch`, `command`, `builtin`, `exec`, ...) re-classify the wrapped command; anything else →
 unknown.
 
 ## Tools other than Bash

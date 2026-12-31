@@ -647,8 +647,59 @@ def shell_inline_index(args):
     return None
 
 
-# Options of `env` that take a value, GNU and BSD together. GNU accepts any
-# unambiguous prefix of a long name.
+def _read_option(args, i, letters, names):
+    """The option at `args[i]` as `(option, value, end)`. `option` is the
+    letter or long name when it is one of those that take a value, else
+    None; `value` is None when it is missing; `end` is the index after it.
+    GNU accepts any unambiguous prefix of a long name."""
+    tok = args[i]
+    option, value = None, None
+    if tok.startswith("--"):
+        name, eq, attached = tok[2:].partition("=")
+        option = next((n for n in names if name and n.startswith(name)), None)
+        value = attached if eq else None
+    else:
+        for j, letter in enumerate(tok[1:], 2):
+            if letter in letters:
+                option, value = letter, tok[j:] or None
+                break
+    if option is None:
+        return (None, None, i + 1)
+    if value is None and i + 1 < len(args):
+        return (option, args[i + 1], i + 2)
+    return (option, value, i + 1)
+
+
+def wrapper_shell_strings(cmd_name, args):
+    """The strings `flock FILE -c STRING` and `script -c STRING` hand to a
+    shell."""
+    found = []
+    i = 0
+    if cmd_name == "flock":
+        while i < len(args) and args[i].startswith("-") and args[i] != "--":
+            i = _read_option(args, i, "wE", (
+                "timeout", "wait", "conflict-exit-code"))[2]
+        if args[i:i + 1] == ["--"]:
+            i += 1
+        # Only this exact word, right after the lock file.
+        if args[i + 1:i + 2] in (["-c"], ["--command"]):
+            found = args[i + 2:i + 3]
+    elif cmd_name == "script":
+        # GNU getopt finds options after the file name too.
+        while i < len(args) and args[i] != "--":
+            if not args[i].startswith("-"):
+                i += 1
+                continue
+            option, value, i = _read_option(args, i, "cBEIOomT", (
+                "command", "echo", "log-in", "log-out", "log-io",
+                "log-timing", "logging-format", "output-limit"))
+            if option in ("c", "command") and value is not None:
+                found.append(value)
+    return found
+
+
+_ENV_NAMES = ("env", "genv")
+# Options of `env` that take a value, GNU and BSD together.
 _ENV_VALUE_LETTERS = "uCPSaLU"
 _ENV_VALUE_NAMES = ("split-string", "chdir", "unset", "argv0")
 # An `env -S` string that `env` splits at the blanks and changes nowhere else.
@@ -667,26 +718,10 @@ def split_env_options(args):
         tok = args[i]
         if tok == "--" or not tok.startswith("-"):
             break
-        option, value = None, None
-        if tok.startswith("--"):
-            name, eq, attached = tok[2:].partition("=")
-            option = next((n for n in _ENV_VALUE_NAMES
-                           if name and n.startswith(name)), None)
-            value = attached if eq else None
-        else:
-            for j, letter in enumerate(tok[1:], 2):
-                if letter in _ENV_VALUE_LETTERS:
-                    option, value = letter, tok[j:] or None
-                    break
-        if option is None:
-            i += 1
-            continue
-        end = i + 1
-        if value is None:
-            if end >= len(args):
-                break
-            value = args[end]
-            end += 1
+        option, value, end = _read_option(
+            args, i, _ENV_VALUE_LETTERS, _ENV_VALUE_NAMES)
+        if option is not None and value is None:
+            break
         if option in ("S", "split-string"):
             if SUBSTITUTION_PLACEHOLDER in value \
                     or not _ENV_PLAIN_SPLIT_RE.match(value):
@@ -1736,7 +1771,9 @@ class RuleClassifier:
             return None
         starts, complete = readings
         argvs = [cmd_args[s:] for s in starts]
-        if cmd_name != "env":
+        argvs += [["sh", "-c", text]
+                  for text in wrapper_shell_strings(cmd_name, cmd_args)]
+        if cmd_name not in _ENV_NAMES:
             return (argvs, None, False, complete)
         expanded, directory, opaque = split_env_options(cmd_args)
         if expanded != cmd_args:
@@ -1786,7 +1823,7 @@ class RuleClassifier:
                     starts.append(i)
                     i += 1
                 # `env -- NAME=1 cmd`: assignments still precede the command.
-                while (cmd_name == "env" and i < len(cmd_args)
+                while (cmd_name in _ENV_NAMES and i < len(cmd_args)
                        and ASSIGNMENT_RE.match(cmd_args[i])
                        and "=" in cmd_args[i]):
                     i += 1
@@ -1794,7 +1831,9 @@ class RuleClassifier:
             if tok.startswith("-") and len(tok) > 1:
                 i += 1
                 continue
-            if cmd_name == "env" and ASSIGNMENT_RE.match(tok) and "=" in tok:
+            # `env - cmd`: a lone dash is `-i`.
+            if cmd_name in _ENV_NAMES and (
+                    tok == "-" or ASSIGNMENT_RE.match(tok) and "=" in tok):
                 i += 1
                 continue
             # A word after an option is the command, or the option's value,

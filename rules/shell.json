@@ -492,6 +492,10 @@
       "default": "unsafe",
       "_note": "Kept as a rule, not as plumbing. sudo is NOT delegate_to_argument, so deleting this entry would make 'sudo rm -rf /' classify 'unknown' -- a hole around every rule in this file rather than a delegation."
     },
+    "doas": {
+      "default": "unsafe",
+      "_note": "Kept as a rule, not as plumbing, for the same reason as sudo."
+    },
     "kill": {
       "default": "unsafe",
       "_note": "process-kill."
@@ -598,6 +602,73 @@
       "default": "delegate_to_argument",
       "_note": "macOS. Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
     },
+    "setsid": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
+    },
+    "arch": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
+    },
+    "sandbox-exec": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
+    },
+    "chronic": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
+    },
+    "unbuffer": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
+    },
+    "strace": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
+    },
+    "taskpolicy": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
+    },
+    "flock": {
+      "default": "delegate_to_argument",
+      "_skip_first_positional": true,
+      "_note": "Recursion, not classification: it runs the command after its lock file. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached. 'flock FILE -c STRING' hands the string to a shell and is judged as 'sh -c'."
+    },
+    "script": {
+      "default": "delegate_to_argument",
+      "_skip_first_positional": true,
+      "_note": "Recursion, not classification: it runs the command after its file name. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached. 'script -c STRING' (GNU) hands the string to a shell and is judged as 'sh -c'."
+    },
+    "genv": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached. Homebrew's name for GNU env."
+    },
+    "gnice": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached. Homebrew's name for GNU nice."
+    },
+    "gstdbuf": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached. Homebrew's name for GNU stdbuf."
+    },
+    "gnohup": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached. Homebrew's name for GNU nohup."
+    },
+    "gtime": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached. Homebrew's name for GNU time."
+    },
+    "gxargs": {
+      "default": "delegate_to_argument",
+      "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached. Homebrew's name for GNU xargs."
+    },
+    "gtimeout": {
+      "default": "delegate_to_argument",
+      "_skip_first_positional": true,
+      "_note": "Recursion, not classification: it runs the command after its duration argument. Deleting this entry would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached. Homebrew's name for GNU timeout."
+    },
     "ionice": {
       "default": "delegate_to_argument",
       "_note": "Recursion, not classification: it runs the command after its flags. Deleting this entry would not delegate what it wraps -- it would make the wrapper an escape hatch around every rule in this file, because the wrapped command would never be reached."
@@ -670,7 +741,7 @@
       ]
     }
   },
-  "_commands_note": "The non-delegable list. Entries fall in seven categories: irreversible-fs, history-rewrite, credential-shape, infra-destroy, opaque-execution, process-kill, irrevocable-remote, agent-steering-write -- plus the command-wrapper plumbing (env, xargs, timeout, nohup, nice, ionice, stdbuf, caffeinate, parallel, time, watch, command, builtin, exec), which is recursion rather than classification and must survive so a wrapper cannot be used to route around the list.",
+  "_commands_note": "The non-delegable list. Entries fall in seven categories: irreversible-fs, history-rewrite, credential-shape, infra-destroy, opaque-execution, process-kill, irrevocable-remote, agent-steering-write -- plus the command-wrapper plumbing (env, xargs, timeout, nohup, nice, ionice, stdbuf, caffeinate, setsid, flock, script, arch, sandbox-exec, chronic, unbuffer, strace, taskpolicy, the g-prefixed GNU names, parallel, time, watch, command, builtin, exec), which is recursion rather than classification and must survive so a wrapper cannot be used to route around the list.",
   "_default_branch_allow_repos_note": "Repos whose default branch an agent session may push to with an ask instead of a refusal. Each entry is 'owner/name', matched case-insensitively against the push remote's URL (https, ssh or scp-style), resolved from the push's remote argument or, with none, from branch.<b>.pushRemote, remote.pushDefault, branch.<b>.remote, then 'origin'; 'git -C <path>' is followed. Directory names and local paths are never matched, so a clone elsewhere is still covered. A match suppresses only the default_branch_target predicate: the command stays 'unsafe', so the operator is still asked for every push, and shared_history still refuses a force-push over someone else's commits. Any probe failure means no match, so the refusal stands. A top-level list on purpose: an override replaces it wholesale, which is the intended edit, whereas an override of policies.git would replace the whole git policy (enabled flag and shared_history included) because overrides merge one level deep. Ships empty. Set it in ~/.claude/yolt/shell.json, which is itself an unsafe write target so a session cannot extend it. Issue #161.",
   "default_branch_allow_repos": []
 }
