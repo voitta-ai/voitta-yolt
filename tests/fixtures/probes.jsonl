@@ -721,3 +721,180 @@
 {"cmd": "X=$(git push) python3 <<A\nprint(1)\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a substitution in front of a Python heredoc"}
 {"cmd": "cd .. && cd repo && X=$(git push) python3 - <<A\nprint(1)\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: the substitution runs after the cd in front of it"}
 {"cmd": "cd /tmp && X=$(git push) python3 - <<A\nprint(1)\nA", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the substitution runs after the cd in front of it, in /tmp"}
+{"cmd": "stdbuf -o0 git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf -oL git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf -o L git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf --output=L git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "nohup stdbuf -o0 git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf -o0 bash -c 'git push'", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf -o0 rm x", "min": "unsafe", "max": "unsafe", "note": "stdbuf runs the command after its options"}
+{"cmd": "find . | xargs stdbuf -o0 rm", "min": "unsafe", "max": "unsafe", "note": "stdbuf behind xargs"}
+{"cmd": "stdbuf -o0 bash <<<'rm x'", "min": "unsafe", "max": "unsafe", "note": "a shell behind stdbuf reads a script yolt cannot see"}
+{"cmd": "stdbuf -oL tail -f log", "min": "unknown", "max": "unknown", "note": "benign command behind stdbuf stays silent"}
+{"cmd": "stdbuf -oL grep x f", "min": "unknown", "max": "unknown", "note": "benign command behind stdbuf stays silent"}
+{"cmd": "caffeinate git push", "min": "deny", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -i git push", "min": "deny", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -t 10 git push", "min": "deny", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -dims bash -c 'git push'", "min": "deny", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -dimsu rm x", "min": "unsafe", "max": "unsafe", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -i make", "min": "unknown", "max": "unknown", "note": "benign command behind caffeinate stays silent"}
+{"cmd": "caffeinate", "min": "unknown", "max": "unknown", "note": "caffeinate without a command runs nothing"}
+{"cmd": "env -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -iS 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env --split-string='git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env --split-string 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env --sp='git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S 'git' push origin master", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S 'FOO=1 git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S '-i git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S '-S git' push", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -u X -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S 'env -S git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S \"git\"' push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "/usr/bin/env -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "nohup env -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "stdbuf -o0 env -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -u -S git push", "min": "deny", "note": "-S is the value of -u here, so git is the command"}
+{"cmd": "env -S '$X' bash -c 'git push'", "min": "deny", "note": "an unreadable -S string does not hide the words after it"}
+{"cmd": "env -S 'rm -rf x'", "min": "unsafe", "max": "unsafe", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S 'bash -c \"rm x\"'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S 'rm\\_x'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S rm\\ x", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S 'rm\nx'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S \"$X\"", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S \"$(x)/ls foo\"", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S 'ls -la'", "min": "unknown", "max": "unknown", "note": "benign -S string stays silent"}
+{"cmd": "env -S 'python3 x.py'", "min": "unknown", "max": "unknown", "note": "benign -S string stays silent"}
+{"cmd": "cd ..; env -C repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -Crepo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -iC repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env --chdir=repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env --chdir repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -C /nonexistent -C repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -C . env -C repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; nice env -C repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -C repo nohup git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -C repo bash -c 'git push'", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -S '-C repo git push'", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "env -C .. git push", "min": "deny", "note": "the shell's own directory still counts under env -C"}
+{"cmd": "cd ..; env -C repo ls; git push", "min": "unsafe", "max": "unsafe", "note": "env -C does not move the shell"}
+{"cmd": "env -C ~ cp x .bashrc", "min": "unsafe", "max": "unsafe", "note": "a relative write target is judged in the env -C directory"}
+{"cmd": "env -C ~ bash -c 'echo x > .bashrc'", "min": "unsafe", "max": "unsafe", "note": "a relative write target is judged in the env -C directory"}
+{"cmd": "env -C ~ ls; cp x .bashrc", "min": "unknown", "max": "unknown", "note": "env -C does not move the shell"}
+{"cmd": "env -C /tmp cp a b", "min": "unknown", "max": "unknown", "note": "benign env -C stays silent"}
+{"cmd": "env --chdir=/tmp ls", "min": "unknown", "max": "unknown", "note": "benign env -C stays silent"}
+{"cmd": "env -S'rm\\_x'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env --split-string='rm\\_x'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env - git push", "min": "deny", "note": "env runs the command it is given"}
+{"cmd": "env - FOO=1 git push", "min": "deny", "note": "env runs the command it is given"}
+{"cmd": "env - -S 'git push'", "min": "deny", "note": "env runs the command it is given"}
+{"cmd": "env - ls", "min": "unknown", "max": "unknown", "note": "benign use of env stays silent"}
+{"cmd": "genv -S 'git push'", "min": "deny", "note": "genv runs the command it is given"}
+{"cmd": "genv FOO=1 git push", "min": "deny", "note": "genv runs the command it is given"}
+{"cmd": "genv - git push", "min": "deny", "note": "genv runs the command it is given"}
+{"cmd": "cd ..; genv -C repo git push", "min": "deny", "note": "genv runs the command it is given"}
+{"cmd": "setsid git push", "min": "deny", "note": "setsid runs the command it is given"}
+{"cmd": "setsid -w git push", "min": "deny", "note": "setsid runs the command it is given"}
+{"cmd": "doas rm x", "min": "unsafe", "max": "unsafe", "note": "doas always asks"}
+{"cmd": "doas ls", "min": "unsafe", "max": "unsafe", "note": "doas always asks"}
+{"cmd": "flock /tmp/l git push", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "flock -n /tmp/l git push", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "flock -w 5 /tmp/l git push", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "flock -w5 -E 3 /tmp/l git push", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "flock /tmp/l -c 'git push'", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "flock -n /tmp/l -c 'git push'", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "flock -w 5 /tmp/l -c 'git push'", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "flock -w 5 -- /tmp/l -c 'git push'", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "flock -- /tmp/l git push", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "flock /tmp/l --command 'rm x'", "min": "unsafe", "max": "unsafe", "note": "flock runs the command it is given"}
+{"cmd": "flock /tmp/l -c 'ls'", "min": "unknown", "max": "unknown", "note": "benign use of flock stays silent"}
+{"cmd": "flock /tmp/l python3 -c 'print(1)'", "min": "unknown", "max": "unknown", "note": "benign use of flock stays silent"}
+{"cmd": "flock -u 9", "min": "unknown", "max": "unknown", "note": "benign use of flock stays silent"}
+{"cmd": "flock -n /tmp/l make", "min": "unknown", "max": "unknown", "note": "benign use of flock stays silent"}
+{"cmd": "script -q /dev/null git push", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script /dev/null git push", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script -q -t 0 /dev/null git push", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script -qc 'git push' /dev/null", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script -c 'git push'", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script -q -c 'git push' /dev/null", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script -qec 'git push' /dev/null", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script -c'git push' x", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script --command='git push' x", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script --command 'git push' x", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script /dev/null -c 'git push'", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script -q /dev/null -- git push", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script -O log -c 'git push'", "min": "deny", "note": "script runs the command it is given"}
+{"cmd": "script -q /dev/null ls", "min": "unknown", "max": "unknown", "note": "benign use of script stays silent"}
+{"cmd": "./script build", "min": "unknown", "max": "unknown", "note": "benign use of ./script stays silent"}
+{"cmd": "script -qc 'ls' /dev/null", "min": "unknown", "max": "unknown", "note": "benign use of script stays silent"}
+{"cmd": "arch -arm64 git push", "min": "deny", "note": "arch runs the command it is given"}
+{"cmd": "arch -arch arm64 git push", "min": "deny", "note": "arch runs the command it is given"}
+{"cmd": "arch -x86_64 -e A=b git push", "min": "deny", "note": "arch runs the command it is given"}
+{"cmd": "arch", "min": "unknown", "max": "unknown", "note": "benign use of arch stays silent"}
+{"cmd": "arch -arm64 brew list", "min": "unknown", "max": "unknown", "note": "benign use of arch stays silent"}
+{"cmd": "sandbox-exec -p x git push", "min": "deny", "note": "sandbox-exec runs the command it is given"}
+{"cmd": "sandbox-exec -f a.sb -D k=v git push", "min": "deny", "note": "sandbox-exec runs the command it is given"}
+{"cmd": "chronic git push", "min": "deny", "note": "chronic runs the command it is given"}
+{"cmd": "chronic -e git push", "min": "deny", "note": "chronic runs the command it is given"}
+{"cmd": "unbuffer git push", "min": "deny", "note": "unbuffer runs the command it is given"}
+{"cmd": "unbuffer -p make", "min": "unknown", "max": "unknown", "note": "benign use of unbuffer stays silent"}
+{"cmd": "strace git push", "min": "deny", "note": "strace runs the command it is given"}
+{"cmd": "strace -f -e trace=file -o out git push", "min": "deny", "note": "strace runs the command it is given"}
+{"cmd": "strace -p 12", "min": "unknown", "max": "unknown", "note": "benign use of strace stays silent"}
+{"cmd": "taskpolicy -c background git push", "min": "deny", "note": "taskpolicy runs the command it is given"}
+{"cmd": "taskpolicy -b make", "min": "unknown", "max": "unknown", "note": "benign use of taskpolicy stays silent"}
+{"cmd": "gtimeout 5 git push", "min": "deny", "note": "gtimeout runs the command it is given"}
+{"cmd": "gtimeout -k 5 10 git push", "min": "deny", "note": "gtimeout runs the command it is given"}
+{"cmd": "gtimeout 5 make", "min": "unknown", "max": "unknown", "note": "benign use of gtimeout stays silent"}
+{"cmd": "gnice git push", "min": "deny", "note": "gnice runs the command it is given"}
+{"cmd": "gnice -n 5 git push", "min": "deny", "note": "gnice runs the command it is given"}
+{"cmd": "gstdbuf -o0 git push", "min": "deny", "note": "gstdbuf runs the command it is given"}
+{"cmd": "gnohup git push", "min": "deny", "note": "gnohup runs the command it is given"}
+{"cmd": "gtime -v git push", "min": "deny", "note": "gtime runs the command it is given"}
+{"cmd": "ls | gxargs rm", "min": "unsafe", "max": "unsafe", "note": "gxargs runs the command it is given"}
+{"cmd": "find . | gxargs -n1 rm", "min": "unsafe", "max": "unsafe", "note": "gxargs runs the command it is given"}
+{"cmd": "flock \"$L\" git push", "min": "deny", "note": "flock runs the command it is given"}
+{"cmd": "nohup setsid flock /tmp/l script -q /dev/null git push", "min": "deny", "note": "nohup runs the command it is given"}
+{"cmd": "flock --fd=9 git push", "min": "deny", "note": "with --fd flock takes no lock file"}
+{"cmd": "flock --fd 9 git push", "min": "deny", "note": "with --fd flock takes no lock file"}
+{"cmd": "flock --fd 9 -c 'git push'", "min": "deny", "note": "with --fd flock takes no lock file"}
+{"cmd": "flock -n --fd=9 --command 'git push'", "min": "deny", "note": "with --fd flock takes no lock file"}
+{"cmd": "flock --timeout 5 /tmp/l git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "stdbuf -o L -e 0 git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "stdbuf -oLe0 git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "stdbuf --out=L git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "caffeinate -it 5 git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "caffeinate -t $X git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "caffeinate -z git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "caffeinate -- git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "setsid -fw git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "unbuffer -p git push", "min": "deny", "note": "the options before the command are parsed"}
+{"cmd": "stdbuf -oL grep -E '[a-z]+' f", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "stdbuf -oL foo --flag \"$V\"", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "caffeinate -i rsync --exclude '*.o' a b", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "flock -n \"$L\" make", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "setsid foo --x '*'", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "genv -u -- -i rm x", "min": "unsafe", "max": "unsafe", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "env -u -- -i git push", "min": "deny", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "strace -o -- -f rm x", "min": "unsafe", "max": "unsafe", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "script -O -- -q -- rm x", "min": "unsafe", "max": "unsafe", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "xargs -I -- -n 1 rm", "min": "unsafe", "max": "unsafe", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "genv -- - rm x", "min": "unsafe", "max": "unsafe", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env -- - git push", "min": "deny", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "genv -S 'A-B=1 rm x'", "min": "unsafe", "max": "unsafe", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env A-B=1 git push", "min": "deny", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env -- A-B=1 git push", "min": "deny", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env ./a=b git push", "min": "deny", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env A-B=1 ls", "min": "unknown", "max": "unknown", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "script '-tcrm x' -c 'printf ok' /dev/null", "min": "unknown", "max": "unknown", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "flock --fd=9 printf -c 'rm x'", "min": "unknown", "max": "unknown", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "flock --fd=9 -c 'rm x'", "min": "unsafe", "max": "unsafe", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "xargs -0 -- grep -E '[a]' f", "min": "unknown", "max": "unknown", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "timeout -k 5 -- 5 git push", "min": "deny", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "timeout --signal -- -v 5 git push", "min": "deny", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "strace -e kill ls", "min": "unknown", "max": "unknown", "note": "the value of a strace option is not a command"}
+{"cmd": "strace -e kill git push", "min": "deny", "note": "strace runs the command after its options"}
+{"cmd": "strace -fo out -s 99 git push", "min": "deny", "note": "strace runs the command after its options"}
+{"cmd": "strace --trace=file git push", "min": "deny", "note": "an option yolt does not know is read every way"}
+{"cmd": "strace --trace file git push", "min": "deny", "note": "an option yolt does not know is read every way"}

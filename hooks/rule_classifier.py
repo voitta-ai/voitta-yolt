@@ -647,6 +647,157 @@ def shell_inline_index(args):
     return None
 
 
+def _read_option(args, i, letters, names):
+    """The option at `args[i]` as `(option, value, end)`. `option` is the
+    letter or long name when it is one of those that take a value, else
+    None; `value` is None when it is missing; `end` is the index after it.
+    GNU accepts any unambiguous prefix of a long name."""
+    tok = args[i]
+    option, value = None, None
+    if tok.startswith("--"):
+        name, eq, attached = tok[2:].partition("=")
+        option = next((n for n in names if name and n.startswith(name)), None)
+        value = attached if eq else None
+    else:
+        for j, letter in enumerate(tok[1:], 2):
+            if letter in letters:
+                option, value = letter, tok[j:] or None
+                break
+    if option is None:
+        return (None, None, i + 1)
+    if value is None and i + 1 < len(args):
+        return (option, args[i + 1], i + 2)
+    return (option, value, i + 1)
+
+
+# Wrappers whose options are all known, as `(flag letters, value letters,
+# flag names, value names)`. The others are read every way they may be read.
+_FLOCK_VALUE_NAMES = ("timeout", "wait", "conflict-exit-code", "start",
+                      "length", "fd")
+_WRAPPER_OPTIONS = {
+    "stdbuf": ("", "ioe", (), ("input", "output", "error")),
+    "caffeinate": ("dimsu", "tw", (), ()),
+    "setsid": ("cfw", "", ("ctty", "fork", "wait"), ()),
+    "chronic": ("ev", "", (), ()),
+    "unbuffer": ("p", "", (), ()),
+    "strace": ("ACcdDfhikqrtTvVwxyYzZ", "abeIoOpPsSUXEu", (), ()),
+    "flock": ("sexnoFu", "wE", (
+        "shared", "exclusive", "unlock", "nonblocking", "nonblock", "nb",
+        "close", "no-fork", "verbose", "fcntl"), _FLOCK_VALUE_NAMES),
+}
+_WRAPPER_OPTIONS["gstdbuf"] = _WRAPPER_OPTIONS["stdbuf"]
+
+
+def exact_wrapped_command(cmd_name, args):
+    """What a wrapper in `_WRAPPER_OPTIONS` runs, as a list of no or one
+    argv. None when an option is not in the table, or when a word before
+    the command may split into several."""
+    if cmd_name not in _WRAPPER_OPTIONS:
+        return None
+    flags, values, flag_names, value_names = _WRAPPER_OPTIONS[cmd_name]
+    has_fd = False
+    i = 0
+    while i < len(args) and args[i].startswith("-") and args[i] != "-":
+        tok = args[i]
+        i += 1
+        if tok == "--":
+            break
+        if tok.startswith("--"):
+            name, eq, _ = tok[2:].partition("=")
+            if name in value_names:
+                i += 0 if eq else 1
+                has_fd = has_fd or name == "fd"
+            elif name not in flag_names or eq:
+                return None
+            continue
+        for j, letter in enumerate(tok[1:], 2):
+            if letter in values:
+                i += 0 if tok[j:] else 1
+                break
+            if letter not in flags:
+                return None
+    if cmd_name == "flock" and not has_fd:
+        i += 1
+        if args[i:i + 1] and args[i].startswith("-"):
+            return None
+    if any(a in SPLIT_WORDS.get() for a in args[:i]):
+        return None
+    return [args[i:]] if i < len(args) else []
+
+
+def wrapper_shell_strings(cmd_name, args):
+    """The strings `flock FILE -c STRING`, `flock --fd N -c STRING` and
+    `script -c STRING` hand to a shell."""
+    found = []
+    i = 0
+    if cmd_name == "flock":
+        has_fd = False
+        while i < len(args) and args[i].startswith("-") \
+                and args[i] not in ("--", "-c", "--command"):
+            option, _, i = _read_option(args, i, "wE", _FLOCK_VALUE_NAMES)
+            has_fd = has_fd or option == "fd"
+        if args[i:i + 1] == ["--"]:
+            i += 1
+        # Only this exact word: in place of the lock file, or after it.
+        # With `--fd` the word after that belongs to the command.
+        for at in (i,) if has_fd else (i, i + 1):
+            if args[at:at + 1] in (["-c"], ["--command"]):
+                found = args[at + 1:at + 2]
+                break
+    elif cmd_name == "script":
+        # GNU getopt finds options after the file name too.
+        while i < len(args) and args[i] != "--":
+            if not args[i].startswith("-"):
+                i += 1
+                continue
+            at = i
+            option, value, i = _read_option(args, i, "cBEIOomTt", (
+                "command", "echo", "log-in", "log-out", "log-io",
+                "log-timing", "logging-format", "output-limit"))
+            if option == "t":
+                # Its value is optional and only ever attached.
+                i = at + 1
+            if option in ("c", "command") and value is not None:
+                found.append(value)
+    return found
+
+
+_ENV_NAMES = ("env", "genv")
+# Options of `env` that take a value, GNU and BSD together.
+_ENV_VALUE_LETTERS = "uCPSaLU"
+_ENV_VALUE_NAMES = ("split-string", "chdir", "unset", "argv0")
+# An `env -S` string that `env` splits at the blanks and changes nowhere else.
+_ENV_PLAIN_SPLIT_RE = re.compile(r"[A-Za-z0-9_@%+=:,./~ \t-]*\Z")
+
+
+def split_env_options(args):
+    """`(args, directory, opaque)` for the arguments of `env`: with each
+    `-S` string replaced by its words, which `env` reads as arguments of
+    its own; the last `-C` directory or None; and whether a `-S` string has
+    anything besides plain words, which ends the scan."""
+    args = list(args)
+    directory = None
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok == "--" or not tok.startswith("-"):
+            break
+        option, value, end = _read_option(
+            args, i, _ENV_VALUE_LETTERS, _ENV_VALUE_NAMES)
+        if option is not None and value is None:
+            break
+        if option in ("S", "split-string"):
+            if SUBSTITUTION_PLACEHOLDER in value \
+                    or not _ENV_PLAIN_SPLIT_RE.match(value):
+                return (args, directory, True)
+            args[i:end] = value.split()
+            continue
+        if option in ("C", "chdir"):
+            directory = value
+        i = end
+    return (args, directory, False)
+
+
 def _is_relative_path(spelling):
     return bool(spelling) and spelling[0] not in "/~$" \
         and SUBSTITUTION_PLACEHOLDER not in spelling
@@ -1335,7 +1486,8 @@ class RuleClassifier:
     MAX_RECURSION_DEPTH = 8
     CLASSIFY_BUDGET = 512
 
-    def __init__(self, rules, python_analyzer_factory=None, bash_analyzer=None):
+    def __init__(self, rules, python_analyzer_factory=None, bash_analyzer=None,
+                 in_directory=None):
         self.rules = rules
         self.commands = rules.get("commands", {})
         self.shell_builtins_safe = set(rules.get("shell_builtins_safe", []))
@@ -1349,6 +1501,11 @@ class RuleClassifier:
         # the grammar walker injects itself here as a callable
         # (script: str) -> (decision, reason).
         self.bash_analyzer = bash_analyzer
+        # Injected the same way: `(directory, physical, judge)` runs
+        # `judge()` with the walker's directory moved there, for `env -C`.
+        self.in_directory = in_directory
+        # How the `env -C` being judged is followed, one of CHDIR_READINGS.
+        self._chdir = None
 
     def classify_tokens(self, tokens, _depth=0):
         # Wrappers classify several readings each, so nested wrappers
@@ -1642,22 +1799,81 @@ class RuleClassifier:
         return (DECISION_UNKNOWN, "{} {}: no rule".format(label, sub))
 
     def classify_delegate_to_argument(self, cmd_name, cmd_args, spec, _depth):
-        readings = self.delegate_starts(cmd_name, cmd_args, spec)
+        readings = self.wrapped_commands(cmd_name, cmd_args, spec)
         if readings is None:
             return (DECISION_SAFE, "command -v: lookup")
-        starts, complete = readings
-        if not starts:
+        argvs, directory, opaque, complete = readings
+        if not argvs and not opaque:
             return (DECISION_UNKNOWN, "{}: no wrapped command".format(cmd_name))
 
-        decisions = [
-            self.classify_tokens(cmd_args[s:], _depth=_depth + 1)
-            for s in starts
-        ]
+        def judge():
+            return [self.classify_tokens(a, _depth=_depth + 1) for a in argvs]
+
+        if directory is None or self.in_directory is None:
+            decisions = judge()
+        elif self._chdir is not None:
+            decisions = self._judge_moved(directory, judge)
+        else:
+            decisions = []
+            for self._chdir in self.CHDIR_READINGS:
+                try:
+                    decisions += self._judge_moved(directory, judge)
+                finally:
+                    self._chdir = None
+        if opaque:
+            decisions.append((
+                DECISION_UNSAFE,
+                "env -S: yolt does not read quotes, escapes or expansions "
+                "in the split string. Write the command without -S"))
         if not complete:
             decisions.append(
                 (DECISION_UNKNOWN, "{}: no wrapped command".format(cmd_name)))
         d, r = aggregate_decisions(decisions)
         return (d, "{} wraps: {}".format(cmd_name, r))
+
+    # `env -C DIR` is judged in the shell's own directory too, so following
+    # it can only make the verdict stricter. DIR is followed as text, like
+    # `cd`, and through symlinks, like `chdir`. A nested `env -C` keeps the
+    # outer one's reading, so their number does not multiply.
+    CHDIR_READINGS = ("stay", "text", "physical")
+
+    def _judge_moved(self, directory, judge):
+        if self._chdir == "stay":
+            return judge()
+        return self.in_directory(directory, self._chdir == "physical", judge)
+
+    @classmethod
+    def wrapped_commands(cls, cmd_name, cmd_args, spec):
+        """Every command a wrapper may run, for the rules and the policy
+        layer alike. Returns None for a lookup that runs nothing, else
+        `(argvs, directory, opaque, complete)`: `directory` is where
+        `env -C` runs them, or None; `opaque` marks an `env -S` string that
+        is not read; `complete` is as in `delegate_starts`."""
+        readings = cls.delegate_starts(cmd_name, cmd_args, spec)
+        if readings is None:
+            return None
+        starts, complete = readings
+        argvs = [cmd_args[s:] for s in starts]
+        exact = exact_wrapped_command(cmd_name, cmd_args)
+        if exact is not None:
+            argvs, complete = exact, bool(exact)
+        elif cmd_name == "flock":
+            # With `--fd` there is no lock file to skip.
+            argvs += [cmd_args[s:] for s in cls.delegate_starts(
+                cmd_name, cmd_args, {})[0]]
+        argvs += [["sh", "-c", text]
+                  for text in wrapper_shell_strings(cmd_name, cmd_args)]
+        if cmd_name not in _ENV_NAMES:
+            return (argvs, None, False, complete)
+        expanded, directory, opaque = split_env_options(cmd_args)
+        if expanded != cmd_args:
+            # The readings of the unsplit words stay: they only add.
+            starts, split_complete = cls.delegate_starts(
+                cmd_name, expanded, spec)
+            complete = complete and split_complete
+            argvs += [a for a in (expanded[s:] for s in starts)
+                      if a not in argvs]
+        return (argvs, directory, opaque, complete)
 
     @staticmethod
     def delegate_starts(cmd_name, cmd_args, spec):
@@ -1690,22 +1906,40 @@ class RuleClassifier:
         i = 0
         while i < len(cmd_args):
             tok = cmd_args[i]
+            if tok == "--" and i > 0 and i + 1 < len(cmd_args) \
+                    and cmd_args[i - 1].startswith("-") \
+                    and len(cmd_args[i - 1]) > 1 \
+                    and cmd_args[i + 1].startswith("-"):
+                # `xargs -I -- -n 1 cmd`: with an option on both sides this
+                # is the first one's value, or the end of the options.
+                starts.append(i + 1)
+                i += 1
+                continue
             if tok == "--":
                 i += 1
                 if skip_first_positional and i < len(cmd_args):
                     # `timeout -- 10 cmd`: the positional still comes first.
                     starts.append(i)
                     i += 1
-                # `env -- NAME=1 cmd`: assignments still precede the command.
-                while (cmd_name == "env" and i < len(cmd_args)
-                       and ASSIGNMENT_RE.match(cmd_args[i])
-                       and "=" in cmd_args[i]):
-                    i += 1
+                # `env -- - NAME=1 cmd`: a lone dash and assignments still
+                # precede the command.
+                if cmd_name in _ENV_NAMES:
+                    if cmd_args[i:i + 1] == ["-"]:
+                        i += 1
+                    while i < len(cmd_args) and "=" in cmd_args[i]:
+                        if not ASSIGNMENT_RE.match(cmd_args[i]):
+                            starts.append(i)
+                        i += 1
                 break
             if tok.startswith("-") and len(tok) > 1:
                 i += 1
                 continue
-            if cmd_name == "env" and ASSIGNMENT_RE.match(tok) and "=" in tok:
+            # `env - cmd`: a lone dash is `-i`.
+            if cmd_name in _ENV_NAMES and (tok == "-" or "=" in tok):
+                # `env` takes any word with a `=`; one that is no shell
+                # assignment (`A-B=1`, `$X=1`) is read as a command as well.
+                if tok != "-" and not ASSIGNMENT_RE.match(tok):
+                    starts.append(i)
                 i += 1
                 continue
             # A word after an option is the command, or the option's value,
