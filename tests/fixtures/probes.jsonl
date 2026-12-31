@@ -721,3 +721,68 @@
 {"cmd": "X=$(git push) python3 <<A\nprint(1)\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: a substitution in front of a Python heredoc"}
 {"cmd": "cd .. && cd repo && X=$(git push) python3 - <<A\nprint(1)\nA", "min": "deny", "note": "cwd=<repo> on default branch master; 3.7.0: the substitution runs after the cd in front of it"}
 {"cmd": "cd /tmp && X=$(git push) python3 - <<A\nprint(1)\nA", "min": "unsafe", "max": "unsafe", "note": "cwd=<repo> on default branch master; 3.7.0: the substitution runs after the cd in front of it, in /tmp"}
+{"cmd": "stdbuf -o0 git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf -oL git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf -o L git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf --output=L git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "nohup stdbuf -o0 git push", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf -o0 bash -c 'git push'", "min": "deny", "note": "stdbuf runs the command after its options"}
+{"cmd": "stdbuf -o0 rm x", "min": "unsafe", "max": "unsafe", "note": "stdbuf runs the command after its options"}
+{"cmd": "find . | xargs stdbuf -o0 rm", "min": "unsafe", "max": "unsafe", "note": "stdbuf behind xargs"}
+{"cmd": "stdbuf -o0 bash <<<'git push'", "min": "unsafe", "max": "unsafe", "note": "a shell behind stdbuf reads a script yolt cannot see"}
+{"cmd": "stdbuf -oL tail -f log", "min": "unknown", "max": "unknown", "note": "benign command behind stdbuf stays silent"}
+{"cmd": "stdbuf -oL grep x f", "min": "unknown", "max": "unknown", "note": "benign command behind stdbuf stays silent"}
+{"cmd": "caffeinate git push", "min": "deny", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -i git push", "min": "deny", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -t 10 git push", "min": "deny", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -dims bash -c 'git push'", "min": "deny", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -dimsu rm x", "min": "unsafe", "max": "unsafe", "note": "caffeinate runs the command after its options"}
+{"cmd": "caffeinate -i make", "min": "unknown", "max": "unknown", "note": "benign command behind caffeinate stays silent"}
+{"cmd": "caffeinate", "min": "unknown", "max": "unknown", "note": "caffeinate without a command runs nothing"}
+{"cmd": "env -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -iS 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env --split-string='git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env --split-string 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env --sp='git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S 'git' push origin master", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S 'FOO=1 git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S '-i git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S '-S git' push", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -u X -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S 'env -S git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S \"git\"' push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "/usr/bin/env -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "nohup env -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "stdbuf -o0 env -S 'git push'", "min": "deny", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -u -S git push", "min": "deny", "note": "-S is the value of -u here, so git is the command"}
+{"cmd": "env -S '$X' bash -c 'git push'", "min": "deny", "note": "an unreadable -S string does not hide the words after it"}
+{"cmd": "env -S 'rm -rf x'", "min": "unsafe", "max": "unsafe", "note": "env splits the -S string into arguments of its own"}
+{"cmd": "env -S 'bash -c \"git push\"'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S 'git\\_push'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S git\\ push", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S 'git\npush'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S \"$X\"", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S \"$(x)/ls foo\"", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env -S 'ls -la'", "min": "unknown", "max": "unknown", "note": "benign -S string stays silent"}
+{"cmd": "env -S 'python3 x.py'", "min": "unknown", "max": "unknown", "note": "benign -S string stays silent"}
+{"cmd": "cd ..; env -C repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -Crepo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -iC repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env --chdir=repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env --chdir repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -C /nonexistent -C repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -C . env -C repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; nice env -C repo git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -C repo nohup git push", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -C repo bash -c 'git push'", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "cd ..; env -S '-C repo git push'", "min": "deny", "note": "env -C runs the command in that directory"}
+{"cmd": "env -C .. git push", "min": "deny", "note": "the shell's own directory still counts under env -C"}
+{"cmd": "cd ..; env -C repo ls; git push", "min": "unsafe", "max": "unsafe", "note": "env -C does not move the shell"}
+{"cmd": "env -C ~ cp x .bashrc", "min": "unsafe", "max": "unsafe", "note": "a relative write target is judged in the env -C directory"}
+{"cmd": "env -C ~ bash -c 'echo x > .bashrc'", "min": "unsafe", "max": "unsafe", "note": "a relative write target is judged in the env -C directory"}
+{"cmd": "env -C ~ ls; cp x .bashrc", "min": "unknown", "max": "unknown", "note": "env -C does not move the shell"}
+{"cmd": "env -C /tmp cp a b", "min": "unknown", "max": "unknown", "note": "benign env -C stays silent"}
+{"cmd": "env --chdir=/tmp ls", "min": "unknown", "max": "unknown", "note": "benign env -C stays silent"}
+{"cmd": "env -S'git\\_push'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}
+{"cmd": "env --split-string='git\\_push'", "min": "unsafe", "max": "unsafe", "note": "the -S string has more than plain words, so it is not read"}

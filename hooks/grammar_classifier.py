@@ -144,6 +144,7 @@ class GrammarClassifier:
             rules,
             python_analyzer_factory=python_analyzer_factory,
             bash_analyzer=self._bash_inline_analyzer,
+            in_directory=self._in_directory,
         )
         self._parser = Parser(_BASH_LANG)
         self._vars = None
@@ -858,27 +859,57 @@ class GrammarClassifier:
         """
         if self.policy is None or result[0] != DECISION_UNSAFE:
             return result
-        reason = self._policy_reason(argv, 0)
+        reason = self._policy_reason(argv, [self._cwd], 0)
         if reason is None:
             return result
         return (DECISION_DENY, reason)
 
-    def _policy_reason(self, argv, _depth):
+    def _in_directory(self, directory, judge):
+        """`judge()` as if a `cd` to `directory` came first, for a command
+        that `env -C` moves. The shell itself stays where it is."""
+        cwd, token = self._cwd, WRITE_CWDS.set(WRITE_CWDS.get())
+        try:
+            self._track_cd(self._cd_argv(directory))
+            return judge()
+        finally:
+            self._cwd = cwd
+            WRITE_CWDS.reset(token)
+
+    @staticmethod
+    def _cd_argv(directory):
+        # `env -C -` names a directory; `cd -` does not.
+        if directory.startswith("-"):
+            directory = "./" + directory
+        return ["cd", directory]
+
+    def _policy_reason(self, argv, cwds, _depth):
         """The policy's deny reason for `argv` or for any command a wrapper
         in it may run (`env`, `nice`, `timeout`, `command`, ...), read at
-        the same start positions the rule classifier classifies (#178)."""
-        reason = self.policy.evaluate(argv, self._cwd)
-        if reason is not None or _depth > self.MAX_RECURSION_DEPTH:
-            return reason
+        the same start positions the rule classifier classifies (#178).
+        `cwds` holds the shell's directory and, after an `env -C`, the one
+        the command runs in; a deny in either stands."""
+        for cwd in cwds:
+            reason = self.policy.evaluate(argv, cwd)
+            if reason is not None:
+                return reason
+        if _depth > self.MAX_RECURSION_DEPTH:
+            return None
         cmd_name = os.path.basename(argv[0])
         spec = self._rules.commands.get(cmd_name)
         if not spec or spec.get("default") != "delegate_to_argument":
             return None
-        readings = self._rules.delegate_starts(cmd_name, argv[1:], spec)
+        readings = self._rules.wrapped_commands(cmd_name, argv[1:], spec)
         if readings is None:
             return None
-        for s in readings[0]:
-            reason = self._policy_reason(argv[1 + s:], _depth + 1)
+        argvs, directory, _, _ = readings
+        if directory is not None:
+            cwd = self._cwd
+            self._cwd = cwds[-1]
+            moved = self._in_directory(directory, lambda: self._cwd)
+            self._cwd = cwd
+            cwds = [cwds[0], moved]
+        for wrapped in argvs:
+            reason = self._policy_reason(wrapped, cwds, _depth + 1)
             if reason is not None:
                 return reason
         return None

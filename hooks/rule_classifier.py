@@ -647,6 +647,58 @@ def shell_inline_index(args):
     return None
 
 
+# Options of `env` that take a value, GNU and BSD together. GNU accepts any
+# unambiguous prefix of a long name.
+_ENV_VALUE_LETTERS = "uCPSaLU"
+_ENV_VALUE_NAMES = ("split-string", "chdir", "unset", "argv0")
+# An `env -S` string that `env` splits at the blanks and changes nowhere else.
+_ENV_PLAIN_SPLIT_RE = re.compile(r"[A-Za-z0-9_@%+=:,./~ \t-]*\Z")
+
+
+def split_env_options(args):
+    """`(args, directory, opaque)` for the arguments of `env`: with each
+    `-S` string replaced by its words, which `env` reads as arguments of
+    its own; the last `-C` directory or None; and whether a `-S` string has
+    anything besides plain words, which ends the scan."""
+    args = list(args)
+    directory = None
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok == "--" or not tok.startswith("-"):
+            break
+        option, value = None, None
+        if tok.startswith("--"):
+            name, eq, attached = tok[2:].partition("=")
+            option = next((n for n in _ENV_VALUE_NAMES
+                           if name and n.startswith(name)), None)
+            value = attached if eq else None
+        else:
+            for j, letter in enumerate(tok[1:], 2):
+                if letter in _ENV_VALUE_LETTERS:
+                    option, value = letter, tok[j:] or None
+                    break
+        if option is None:
+            i += 1
+            continue
+        end = i + 1
+        if value is None:
+            if end >= len(args):
+                break
+            value = args[end]
+            end += 1
+        if option in ("S", "split-string"):
+            if SUBSTITUTION_PLACEHOLDER in value \
+                    or not _ENV_PLAIN_SPLIT_RE.match(value):
+                return (args, directory, True)
+            args[i:end] = value.split()
+            continue
+        if option in ("C", "chdir"):
+            directory = value
+        i = end
+    return (args, directory, False)
+
+
 def _is_relative_path(spelling):
     return bool(spelling) and spelling[0] not in "/~$" \
         and SUBSTITUTION_PLACEHOLDER not in spelling
@@ -1335,7 +1387,8 @@ class RuleClassifier:
     MAX_RECURSION_DEPTH = 8
     CLASSIFY_BUDGET = 512
 
-    def __init__(self, rules, python_analyzer_factory=None, bash_analyzer=None):
+    def __init__(self, rules, python_analyzer_factory=None, bash_analyzer=None,
+                 in_directory=None):
         self.rules = rules
         self.commands = rules.get("commands", {})
         self.shell_builtins_safe = set(rules.get("shell_builtins_safe", []))
@@ -1349,6 +1402,9 @@ class RuleClassifier:
         # the grammar walker injects itself here as a callable
         # (script: str) -> (decision, reason).
         self.bash_analyzer = bash_analyzer
+        # Injected the same way: `(directory, judge)` runs `judge()` with
+        # the walker's directory moved there, for `env -C`.
+        self.in_directory = in_directory
 
     def classify_tokens(self, tokens, _depth=0):
         # Wrappers classify several readings each, so nested wrappers
@@ -1642,22 +1698,55 @@ class RuleClassifier:
         return (DECISION_UNKNOWN, "{} {}: no rule".format(label, sub))
 
     def classify_delegate_to_argument(self, cmd_name, cmd_args, spec, _depth):
-        readings = self.delegate_starts(cmd_name, cmd_args, spec)
+        readings = self.wrapped_commands(cmd_name, cmd_args, spec)
         if readings is None:
             return (DECISION_SAFE, "command -v: lookup")
-        starts, complete = readings
-        if not starts:
+        argvs, directory, opaque, complete = readings
+        if not argvs and not opaque:
             return (DECISION_UNKNOWN, "{}: no wrapped command".format(cmd_name))
 
-        decisions = [
-            self.classify_tokens(cmd_args[s:], _depth=_depth + 1)
-            for s in starts
-        ]
+        def judge():
+            return [self.classify_tokens(a, _depth=_depth + 1) for a in argvs]
+
+        # `env -C DIR` is judged in both directories, so following it can
+        # only make the verdict stricter.
+        decisions = judge()
+        if directory is not None and self.in_directory is not None:
+            decisions += self.in_directory(directory, judge)
+        if opaque:
+            decisions.append((
+                DECISION_UNSAFE,
+                "env -S: yolt does not read quotes, escapes or expansions "
+                "in the split string. Write the command without -S"))
         if not complete:
             decisions.append(
                 (DECISION_UNKNOWN, "{}: no wrapped command".format(cmd_name)))
         d, r = aggregate_decisions(decisions)
         return (d, "{} wraps: {}".format(cmd_name, r))
+
+    @classmethod
+    def wrapped_commands(cls, cmd_name, cmd_args, spec):
+        """Every command a wrapper may run, for the rules and the policy
+        layer alike. Returns None for a lookup that runs nothing, else
+        `(argvs, directory, opaque, complete)`: `directory` is where
+        `env -C` runs them, or None; `opaque` marks an `env -S` string that
+        is not read; `complete` is as in `delegate_starts`."""
+        readings = cls.delegate_starts(cmd_name, cmd_args, spec)
+        if readings is None:
+            return None
+        starts, complete = readings
+        argvs = [cmd_args[s:] for s in starts]
+        if cmd_name != "env":
+            return (argvs, None, False, complete)
+        expanded, directory, opaque = split_env_options(cmd_args)
+        if expanded != cmd_args:
+            # The readings of the unsplit words stay: they only add.
+            starts, split_complete = cls.delegate_starts(
+                cmd_name, expanded, spec)
+            complete = complete and split_complete
+            argvs += [a for a in (expanded[s:] for s in starts)
+                      if a not in argvs]
+        return (argvs, directory, opaque, complete)
 
     @staticmethod
     def delegate_starts(cmd_name, cmd_args, spec):
