@@ -859,16 +859,23 @@ class GrammarClassifier:
         """
         if self.policy is None or result[0] != DECISION_UNSAFE:
             return result
-        reason = self._policy_reason(argv, [self._cwd], 0)
+        reason = self._policy_reason(argv, (self._cwd,) * 3, 0)
         if reason is None:
             return result
         return (DECISION_DENY, reason)
 
-    def _in_directory(self, directory, judge):
+    def _in_directory(self, directory, physical, judge):
         """`judge()` as if a `cd` to `directory` came first, for a command
-        that `env -C` moves. The shell itself stays where it is."""
+        that `env -C` moves. The shell itself stays where it is. With
+        `physical` the path is taken as `chdir` takes it: symlinks are
+        followed before `..`, and `~` is a name."""
         cwd, token = self._cwd, WRITE_CWDS.set(WRITE_CWDS.get())
         try:
+            if physical and "$" not in directory \
+                    and SUBSTITUTION_PLACEHOLDER not in directory \
+                    and (cwd is not None or os.path.isabs(directory)):
+                directory = os.path.realpath(
+                    os.path.join(cwd or "/", directory))
             self._track_cd(self._cd_argv(directory))
             return judge()
         finally:
@@ -886,9 +893,9 @@ class GrammarClassifier:
         """The policy's deny reason for `argv` or for any command a wrapper
         in it may run (`env`, `nice`, `timeout`, `command`, ...), read at
         the same start positions the rule classifier classifies (#178).
-        `cwds` holds the shell's directory and, after an `env -C`, the one
-        the command runs in; a deny in either stands."""
-        for cwd in cwds:
+        `cwds` holds the directory under each of the rule layer's
+        CHDIR_READINGS of an `env -C`; a deny in any stands."""
+        for cwd in dict.fromkeys(cwds):
             reason = self.policy.evaluate(argv, cwd)
             if reason is not None:
                 return reason
@@ -903,11 +910,14 @@ class GrammarClassifier:
             return None
         argvs, directory, _, _ = readings
         if directory is not None:
-            cwd = self._cwd
-            self._cwd = cwds[-1]
-            moved = self._in_directory(directory, lambda: self._cwd)
-            self._cwd = cwd
-            cwds = [cwds[0], moved]
+            shell_cwd = self._cwd
+            moved = [cwds[0]]
+            for start, physical in ((cwds[1], False), (cwds[2], True)):
+                self._cwd = start
+                moved.append(self._in_directory(
+                    directory, physical, lambda: self._cwd))
+            self._cwd = shell_cwd
+            cwds = tuple(moved)
         for wrapped in argvs:
             reason = self._policy_reason(wrapped, cwds, _depth + 1)
             if reason is not None:

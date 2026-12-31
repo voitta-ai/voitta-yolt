@@ -875,3 +875,21 @@
 {"cmd": "caffeinate -i rsync --exclude '*.o' a b", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
 {"cmd": "flock -n \"$L\" make", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
 {"cmd": "setsid foo --x '*'", "min": "unknown", "max": "unknown", "note": "a glob or variable among the wrapped command's arguments is not a command name"}
+{"cmd": "genv -u -- -i rm x", "min": "unsafe", "max": "unsafe", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "env -u -- -i git push", "min": "deny", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "strace -o -- -f rm x", "min": "unsafe", "max": "unsafe", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "script -O -- -q -- rm x", "min": "unsafe", "max": "unsafe", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "xargs -I -- -n 1 rm", "min": "unsafe", "max": "unsafe", "note": "a -- that is an option's value does not end the options"}
+{"cmd": "genv -- - rm x", "min": "unsafe", "max": "unsafe", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env -- - git push", "min": "deny", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "genv -S 'A-B=1 rm x'", "min": "unsafe", "max": "unsafe", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env A-B=1 git push", "min": "deny", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env -- A-B=1 git push", "min": "deny", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env ./a=b git push", "min": "deny", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "env A-B=1 ls", "min": "unknown", "max": "unknown", "note": "env takes a lone dash and any word with = before the command"}
+{"cmd": "script '-tcrm x' -c 'printf ok' /dev/null", "min": "unknown", "max": "unknown", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "flock --fd=9 printf -c 'rm x'", "min": "unknown", "max": "unknown", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "flock --fd=9 -c 'rm x'", "min": "unsafe", "max": "unsafe", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "xargs -0 -- grep -E '[a]' f", "min": "unknown", "max": "unknown", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "timeout -k 5 -- 5 git push", "min": "deny", "note": "the wrapper's options are read as it reads them"}
+{"cmd": "timeout --signal -- -v 5 git push", "min": "deny", "note": "a -- that is an option's value does not end the options"}

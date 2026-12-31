@@ -730,13 +730,16 @@ def wrapper_shell_strings(cmd_name, args):
     found = []
     i = 0
     if cmd_name == "flock":
+        has_fd = False
         while i < len(args) and args[i].startswith("-") \
                 and args[i] not in ("--", "-c", "--command"):
-            i = _read_option(args, i, "wE", _FLOCK_VALUE_NAMES)[2]
+            option, _, i = _read_option(args, i, "wE", _FLOCK_VALUE_NAMES)
+            has_fd = has_fd or option == "fd"
         if args[i:i + 1] == ["--"]:
             i += 1
         # Only this exact word: in place of the lock file, or after it.
-        for at in (i, i + 1):
+        # With `--fd` the word after that belongs to the command.
+        for at in (i,) if has_fd else (i, i + 1):
             if args[at:at + 1] in (["-c"], ["--command"]):
                 found = args[at + 1:at + 2]
                 break
@@ -746,9 +749,13 @@ def wrapper_shell_strings(cmd_name, args):
             if not args[i].startswith("-"):
                 i += 1
                 continue
-            option, value, i = _read_option(args, i, "cBEIOomT", (
+            at = i
+            option, value, i = _read_option(args, i, "cBEIOomTt", (
                 "command", "echo", "log-in", "log-out", "log-io",
                 "log-timing", "logging-format", "output-limit"))
+            if option == "t":
+                # Its value is optional and only ever attached.
+                i = at + 1
             if option in ("c", "command") and value is not None:
                 found.append(value)
     return found
@@ -1493,9 +1500,11 @@ class RuleClassifier:
         # the grammar walker injects itself here as a callable
         # (script: str) -> (decision, reason).
         self.bash_analyzer = bash_analyzer
-        # Injected the same way: `(directory, judge)` runs `judge()` with
-        # the walker's directory moved there, for `env -C`.
+        # Injected the same way: `(directory, physical, judge)` runs
+        # `judge()` with the walker's directory moved there, for `env -C`.
         self.in_directory = in_directory
+        # How the `env -C` being judged is followed, one of CHDIR_READINGS.
+        self._chdir = None
 
     def classify_tokens(self, tokens, _depth=0):
         # Wrappers classify several readings each, so nested wrappers
@@ -1799,11 +1808,17 @@ class RuleClassifier:
         def judge():
             return [self.classify_tokens(a, _depth=_depth + 1) for a in argvs]
 
-        # `env -C DIR` is judged in both directories, so following it can
-        # only make the verdict stricter.
-        decisions = judge()
-        if directory is not None and self.in_directory is not None:
-            decisions += self.in_directory(directory, judge)
+        if directory is None or self.in_directory is None:
+            decisions = judge()
+        elif self._chdir is not None:
+            decisions = self._judge_moved(directory, judge)
+        else:
+            decisions = []
+            for self._chdir in self.CHDIR_READINGS:
+                try:
+                    decisions += self._judge_moved(directory, judge)
+                finally:
+                    self._chdir = None
         if opaque:
             decisions.append((
                 DECISION_UNSAFE,
@@ -1814,6 +1829,17 @@ class RuleClassifier:
                 (DECISION_UNKNOWN, "{}: no wrapped command".format(cmd_name)))
         d, r = aggregate_decisions(decisions)
         return (d, "{} wraps: {}".format(cmd_name, r))
+
+    # `env -C DIR` is judged in the shell's own directory too, so following
+    # it can only make the verdict stricter. DIR is followed as text, like
+    # `cd`, and through symlinks, like `chdir`. A nested `env -C` keeps the
+    # outer one's reading, so their number does not multiply.
+    CHDIR_READINGS = ("stay", "text", "physical")
+
+    def _judge_moved(self, directory, judge):
+        if self._chdir == "stay":
+            return judge()
+        return self.in_directory(directory, self._chdir == "physical", judge)
 
     @classmethod
     def wrapped_commands(cls, cmd_name, cmd_args, spec):
@@ -1879,24 +1905,40 @@ class RuleClassifier:
         i = 0
         while i < len(cmd_args):
             tok = cmd_args[i]
+            if tok == "--" and i > 0 and i + 1 < len(cmd_args) \
+                    and cmd_args[i - 1].startswith("-") \
+                    and len(cmd_args[i - 1]) > 1 \
+                    and cmd_args[i + 1].startswith("-"):
+                # `xargs -I -- -n 1 cmd`: with an option on both sides this
+                # is the first one's value, or the end of the options.
+                starts.append(i + 1)
+                i += 1
+                continue
             if tok == "--":
                 i += 1
                 if skip_first_positional and i < len(cmd_args):
                     # `timeout -- 10 cmd`: the positional still comes first.
                     starts.append(i)
                     i += 1
-                # `env -- NAME=1 cmd`: assignments still precede the command.
-                while (cmd_name in _ENV_NAMES and i < len(cmd_args)
-                       and ASSIGNMENT_RE.match(cmd_args[i])
-                       and "=" in cmd_args[i]):
-                    i += 1
+                # `env -- - NAME=1 cmd`: a lone dash and assignments still
+                # precede the command.
+                if cmd_name in _ENV_NAMES:
+                    if cmd_args[i:i + 1] == ["-"]:
+                        i += 1
+                    while i < len(cmd_args) and "=" in cmd_args[i]:
+                        if not ASSIGNMENT_RE.match(cmd_args[i]):
+                            starts.append(i)
+                        i += 1
                 break
             if tok.startswith("-") and len(tok) > 1:
                 i += 1
                 continue
             # `env - cmd`: a lone dash is `-i`.
-            if cmd_name in _ENV_NAMES and (
-                    tok == "-" or ASSIGNMENT_RE.match(tok) and "=" in tok):
+            if cmd_name in _ENV_NAMES and (tok == "-" or "=" in tok):
+                # `env` takes any word with a `=`; one that is no shell
+                # assignment (`A-B=1`, `$X=1`) is read as a command as well.
+                if tok != "-" and not ASSIGNMENT_RE.match(tok):
+                    starts.append(i)
                 i += 1
                 continue
             # A word after an option is the command, or the option's value,
